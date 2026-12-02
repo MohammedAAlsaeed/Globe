@@ -172,6 +172,8 @@ The web app first calls `GET /sanctum/csrf-cookie`, then sends the `XSRF-TOKEN` 
 | GET / POST | `maps` | List (with `limits`), create |
 | GET / PUT / PATCH / DELETE | `maps/{id}` | Read (metadata + `document`), save (needs `revision`), rename, trash |
 | POST | `maps/{id}/thumbnail` | Gallery preview (png / webp / jpeg) |
+| GET | `maps/{id}/revisions` | The map's history, newest first: the current revision and the earlier ones kept, with when each was saved |
+| GET | `maps/{id}/revisions/{revision}` | One revision's document. The editor restores it by saving it as a new revision (the usual `PUT`), so nothing is overwritten |
 | POST | `maps/{id}/exports` | Check the export size against the plan; record the license |
 | GET / POST | `asset-packs` | Library (with `locked`); create your own pack (admins: `official: true`) |
 | PATCH / DELETE | `asset-packs/{id}` | Manage a pack |

@@ -2065,6 +2065,74 @@
   width: 56px;
 }
 
+/* ---- Version history (cloud/RevisionsDialog): the export dialog's frame ---- */
+dialog.mm-export-dialog.mm-revisions {
+  width: min(520px, calc(100% - 32px));
+}
+dialog.mm-revisions p.mm-revisions-intro {
+  margin: 0 0 12px;
+}
+.mm-revisions-unsaved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid #6b5a40;
+  border-radius: 8px;
+  background: rgba(224, 164, 88, 0.08);
+  font-size: 12px;
+}
+.mm-revisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(52vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.mm-revisions-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #2c3138;
+  border-radius: 8px;
+  background: #15181c;
+}
+.mm-revisions-list li.current {
+  border-color: #e0a458;
+  background: rgba(224, 164, 88, 0.1);
+}
+.mm-revisions-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mm-revisions-info b {
+  font-size: 13px;
+  unicode-bidi: plaintext;
+}
+.mm-revisions-info small {
+  font-size: 11px;
+  color: #8c94a0;
+  font-variant-numeric: tabular-nums;
+}
+.mm-revisions-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e0a458;
+}
+.mm-revisions-list .secondary-button {
+  flex: none;
+}
+
 /* ---- Save as image (components/ExportImageDialog) ---- */
 dialog.mm-export-dialog {
   width: min(620px, calc(100% - 32px));

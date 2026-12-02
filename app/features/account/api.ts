@@ -15,6 +15,7 @@ import type {
   AssetPack,
   CloudMap,
   LineStyleRecord,
+  MapRevision,
   MapTemplateInfo,
   Plan,
   ShapeStyleRecord,
@@ -181,6 +182,23 @@ export const maps = {
   rename: (id: string, name: string) =>
     api.patch<One<CloudMap>>(`maps/${id}`, { name }).then((r) => r.data),
   remove: (id: string) => api.delete<void>(`maps/${id}`),
+
+  /** The map's history: its current revision and the earlier ones kept,
+   * newest first. */
+  revisions: (id: string) =>
+    api
+      .get<{ data: MapRevision[] }>(`maps/${id}/revisions`)
+      .then((r) => r.data),
+
+  /** One revision's document, as it was saved (not bound to the map: the
+   * editor restores it by saving it as a new revision). */
+  revision: (id: string, revision: number) =>
+    api
+      .get<{
+        data: { revision: number };
+        document: MMProject;
+      }>(`maps/${id}/revisions/${revision}`)
+      .then((r) => r.document),
 
   uploadThumbnail(id: string, image: Blob) {
     const form = new FormData();

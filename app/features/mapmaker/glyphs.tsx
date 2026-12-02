@@ -358,6 +358,14 @@ const PATHS: Record<string, React.ReactNode> = {
   ),
   undo: <path d="M7 7 3 11l4 4M3 11h10.5a6.5 6.5 0 1 1 0 13H10" />,
   redo: <path d="M17 7l4 4-4 4M21 11H10.5a6.5 6.5 0 1 0 0 13H14" />,
+  // Lucide "history" (MIT) — a clock turning back, for the map's versions.
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </>
+  ),
   folder: (
     <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.6l1.8 2H19.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z" />
   ),

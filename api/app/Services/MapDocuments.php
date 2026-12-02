@@ -89,20 +89,69 @@ class MapDocuments
         });
     }
 
-    /**
-     * The current document as a JSON string. Files are gzip, but one written
-     * with a `Content-Encoding: gzip` header (as earlier versions did) comes
-     * back from S3 / R2 already decompressed by the HTTP client: both work.
-     */
+    /** The current document as a JSON string. */
     public function read(Map $map): string
     {
-        $stored = (string) Storage::disk($map->disk)->get($map->document_path);
+        return $this->readFile($map->disk, $map->document_path);
+    }
+
+    /** An earlier revision's document as a JSON string (see read()). */
+    public function readVersion(Map $map, MapVersion $version): string
+    {
+        return $this->readFile($map->disk, $version->document_path);
+    }
+
+    /**
+     * The revisions that can be opened, newest first: the current one, then
+     * the earlier ones kept (see prune()).
+     *
+     * When each was saved: the row of an earlier revision is written the
+     * moment the next revision is saved, so revision n was saved when the
+     * row of n − 1 was made. Revision 1 was saved when the map was created.
+     * The oldest kept revision of a long history has no such row left: its
+     * time is unknown (null).
+     *
+     * @return list<array{revision: int, bytes: int, saved_at: ?string, current: bool}>
+     */
+    public function revisions(Map $map): array
+    {
+        $versions = $map->versions()->orderByDesc('revision')->get()->keyBy('revision');
+        $savedAt = fn (int $revision) => $revision === 1
+            ? $map->created_at
+            : $versions->get($revision - 1)?->created_at;
+        $list = [[
+            'revision' => $map->revision,
+            'bytes' => $map->document_bytes,
+            'saved_at' => $savedAt($map->revision)?->toAtomString(),
+            'current' => true,
+        ]];
+        foreach ($versions as $version) {
+            /** @var MapVersion $version */
+            $list[] = [
+                'revision' => $version->revision,
+                'bytes' => $version->document_bytes,
+                'saved_at' => $savedAt($version->revision)?->toAtomString(),
+                'current' => false,
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * Files are gzip, but one written with a `Content-Encoding: gzip` header
+     * (as earlier versions did) comes back from S3 / R2 already decompressed
+     * by the HTTP client: both work.
+     */
+    private function readFile(string $disk, string $path): string
+    {
+        $stored = (string) Storage::disk($disk)->get($path);
         if (! str_starts_with($stored, "\x1f\x8b")) {
             return $stored;
         }
         $json = gzdecode($stored);
         if ($json === false) {
-            throw new RuntimeException("Map document {$map->document_path} is not valid gzip.");
+            throw new RuntimeException("Map document {$path} is not valid gzip.");
         }
 
         return $json;
