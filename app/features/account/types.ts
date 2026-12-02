@@ -69,6 +69,17 @@ export interface CloudMap {
   updated_at: string;
 }
 
+/** One revision of a cloud map's history (GET maps/{id}/revisions). */
+export interface MapRevision {
+  revision: number;
+  /** The document's size, uncompressed. */
+  bytes: number;
+  /** When it was saved (null: older than the history kept). */
+  saved_at: string | null;
+  /** The map's current revision. */
+  current: boolean;
+}
+
 /** A pack of the asset library: official (by the atelier) or the user's own. */
 export interface AssetPack {
   id: string;

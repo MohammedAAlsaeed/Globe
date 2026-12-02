@@ -162,6 +162,17 @@ export const accountEn = {
   mmMapLimitCreate:
     "Your plan holds {{max}} maps. Delete one in My maps to make another.",
   mmCopySuffix: "(copy)",
+  // ---- the map's history (mapmaker/cloud/RevisionsDialog) ----
+  mmRevTitle: "Version history",
+  mmRevIntro:
+    "Every cloud save is kept here (the most recent ones). Restoring a version saves it as the newest; the current version stays in this list.",
+  mmRevUnsaved: "Save your latest changes before restoring a version.",
+  mmRevCurrent: "Current",
+  mmRevRestore: "Restore",
+  mmRevRestoring: "Restoring…",
+  mmRevEarlier: "Earlier version",
+  mmRevNumber: "Version {{n}}",
+  mmRevSize: "{{kb}} KB",
   // ---- upgrade prompt (UpgradeDialog) ----
   acUpgradeEyebrow: "Plan limit",
   acUpgradeClose: "Close",
@@ -340,6 +351,16 @@ export const accountAr: typeof accountEn = {
   mmMapLimitCreate:
     "خطتك تتسع لـ {{max}} خرائط. احذف واحدة من خرائطي لتنشئ أخرى.",
   mmCopySuffix: "(نسخة)",
+  mmRevTitle: "سجل النسخ",
+  mmRevIntro:
+    "تُحفظ هنا كل نسخة حُفظت في السحابة (الأحدث منها). استعادة نسخة تحفظها كأحدث نسخة، وتبقى النسخة الحالية في هذه القائمة.",
+  mmRevUnsaved: "احفظ تعديلاتك الأخيرة قبل استعادة نسخة.",
+  mmRevCurrent: "الحالية",
+  mmRevRestore: "استعادة",
+  mmRevRestoring: "جارٍ الاستعادة…",
+  mmRevEarlier: "نسخة أقدم",
+  mmRevNumber: "النسخة {{n}}",
+  mmRevSize: "{{kb}} ك.ب",
   // ---- upgrade prompt (UpgradeDialog) ----
   acUpgradeEyebrow: "حد الخطة",
   acUpgradeClose: "إغلاق",

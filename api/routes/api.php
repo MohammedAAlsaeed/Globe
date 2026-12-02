@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\LineStyleController;
 use App\Http\Controllers\Api\V1\MapController;
 use App\Http\Controllers\Api\V1\MapExportController;
+use App\Http\Controllers\Api\V1\MapRevisionController;
 use App\Http\Controllers\Api\V1\MapThumbnailController;
 use App\Http\Controllers\Api\V1\PlanController;
 use App\Http\Controllers\Api\V1\PreferencesController;
@@ -87,6 +88,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('maps/{map}', [MapController::class, 'destroy']);
     Route::post('maps/{map}/thumbnail', MapThumbnailController::class)->middleware('throttle:uploads');
     Route::post('maps/{map}/exports', [MapExportController::class, 'forMap']);
+    Route::get('maps/{map}/revisions', [MapRevisionController::class, 'index']);
+    Route::get('maps/{map}/revisions/{revision}', [MapRevisionController::class, 'show'])->whereNumber('revision');
     Route::post('exports', [MapExportController::class, 'store']);
 
     Route::get('asset-packs', [AssetPackController::class, 'index']);

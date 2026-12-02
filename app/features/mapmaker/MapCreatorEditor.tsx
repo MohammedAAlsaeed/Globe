@@ -177,6 +177,7 @@ import { EditTarget } from "./components/EditTarget";
 import { deleteProject, exportProjectToFile, saveProject } from "./storage";
 import { useCloudSync } from "./cloud/useCloudSync";
 import { CloudStatusBar, ConflictDialog } from "./cloud/CloudControls";
+import { RevisionsDialog } from "./cloud/RevisionsDialog";
 import { UpgradeDialog } from "../account/UpgradeDialog";
 import { GUEST_LIMITS } from "../account/types";
 import { ExportImageDialog } from "./components/ExportImageDialog";
@@ -662,6 +663,8 @@ export function MapCreatorEditor({
   // "Save as image" and the plan's export limit (guests: the free plan's).
   const [exportOpen, setExportOpen] = useState(false),
     [exportLimit, setExportLimit] = useState<number | null>(null);
+  // The cloud map's history (cloud/RevisionsDialog).
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
   const exportMaxPx = user?.plan.max_export_px ?? GUEST_LIMITS.max_export_px;
   // The keyboard shortcuts in force (defaults, or the person's own).
   const keys = useShortcuts();
@@ -1052,6 +1055,25 @@ export function MapCreatorEditor({
     captureThumbnail,
     copySuffix: t("mmCopySuffix"),
   });
+
+  /** Opens an earlier revision in place of the map, as an edit on top of
+   * the current revision: the cloud save stores it as a new revision, so
+   * the version it replaces stays in the history. The map keeps its name
+   * (renaming isn't part of a map's history). */
+  const restoreRevision = useCallback(
+    async (revision: number) => {
+      if (!cloud) return;
+      const document = await maps.revision(cloud.id, revision);
+      onReplaceProject({
+        ...document,
+        id: project.id,
+        name: project.name,
+        cloud,
+        updatedAt: Date.now(),
+      });
+    },
+    [cloud, project.id, project.name, onReplaceProject],
+  );
 
   // Where the stage sits, for land layers that compose only what's on screen.
   const stageView = useMemo(
@@ -5929,6 +5951,15 @@ export function MapCreatorEditor({
             >
               <Glyph name="image" size={16} />
             </button>
+            {user && cloud && (
+              <button
+                className="mm-back"
+                title={t("mmRevTitle")}
+                onClick={() => setRevisionsOpen(true)}
+              >
+                <Glyph name="history" size={16} />
+              </button>
+            )}
             <input
               className="mm-title-input"
               value={project.name}
@@ -8221,6 +8252,16 @@ export function MapCreatorEditor({
               busy={sync.resolving}
               error={sync.resolveError}
               onChoose={(c) => void sync.resolveConflict(c)}
+            />
+          )}
+          {revisionsOpen && cloud && !sync.conflict && (
+            <RevisionsDialog
+              mapId={cloud.id}
+              name={project.name}
+              saved={sync.status === "saved"}
+              onSaveNow={sync.saveNow}
+              onRestore={restoreRevision}
+              onClose={() => setRevisionsOpen(false)}
             />
           )}
 
