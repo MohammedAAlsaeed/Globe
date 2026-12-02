@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -5,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(join(root, p), "utf8");
 const DIR = "assets/fonts/thmanyah";
 
@@ -95,7 +96,10 @@ test("it stays out of public/, the Text Tool and exports", () => {
   // Only lib/fonts.ts loads the files.
   for (const dir of ["app", "features", "lib", "components"]) {
     for (const p of walk(join(root, dir))) {
-      if (!/\.(ts|tsx|css|mjs)$/.test(p) || p.endsWith("lib/fonts.ts"))
+      if (
+        !/\.(ts|tsx|css|mjs)$/.test(p) ||
+        p.replaceAll("\\", "/").endsWith("lib/fonts.ts")
+      )
         continue;
       assert.ok(
         !/thmanyah[\w-]*\.woff2/i.test(readFileSync(p, "utf8")),
@@ -141,7 +145,7 @@ test("Arabic pages use thmanyah throughout; English pages never load it", () => 
     .concat(walk(join(root, "features")))
     .filter((p) => p.endsWith(".css"))) {
     const css = readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    const rel = relative(root, p);
+    const rel = relative(root, p).replaceAll("\\", "/");
     if (rel === "app/fonts.css") continue;
     assert.ok(!/thmanyah/i.test(css), `${rel} uses thmanyah directly`);
     // ...and no stylesheet names the English fonts directly either.

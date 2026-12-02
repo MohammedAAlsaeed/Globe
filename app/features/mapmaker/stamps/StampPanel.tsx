@@ -47,7 +47,7 @@ import {
   type StampPlacement,
   type StampToolState,
 } from "./state";
-import { StampCatalog } from "./StampCatalog";
+import { StampCatalog } from "./StampCatalogView";
 import type { StampChoice } from "./stampCatalog";
 import { StampThumb } from "./StampThumb";
 import {

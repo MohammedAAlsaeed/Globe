@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -10,7 +11,7 @@ import {
   FATHA,
 } from "../lib/flourish.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const { default: i18n } = await import("../lib/i18n.ts");
 // Every section of the interface's words (they load by page in the app).
 const sections = await import("../lib/locales/sections.ts");
