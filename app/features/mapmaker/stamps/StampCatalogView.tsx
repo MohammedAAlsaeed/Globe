@@ -32,7 +32,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { Glyph } from "../glyphs";
 import { useContentControls } from "../contentControls";
-import { Chip, FiltersPanel } from "../brush/TextureCatalog";
+import { Chip, FiltersPanel } from "../brush/TextureCatalogView";
 import {
   CREATORS,
   EMPTY_QUERY,

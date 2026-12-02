@@ -5,7 +5,7 @@
  * flat colour with recent colours.
  *
  * The panel stays light: the texture in use (its preview opens the Texture
- * Catalog, ./TextureCatalog), this map's recently used textures and the
+ * Catalog, ./TextureCatalogView), this map's recently used textures and the
  * person's favourites — each with the way it was drawn — then scale, turn
  * and offsets. Browsing, searching and filtering happen in the catalog.
  */
@@ -20,7 +20,7 @@ import {
   textureThumb,
   texturesVersion,
 } from "./textures";
-import { LookSwatch, TextureCatalog } from "./TextureCatalog";
+import { LookSwatch, TextureCatalog } from "./TextureCatalogView";
 import {
   favoriteSource,
   sameTextureLook,
