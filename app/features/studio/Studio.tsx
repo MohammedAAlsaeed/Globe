@@ -98,11 +98,19 @@ export default function Studio({
           state.replace({
             ...handoff.document,
             name,
-            // A world-shaped (2:1) map opens on the globe; any other on the poster.
-            mode: needsFit(size.width, size.height) ? "poster" : "globe",
+            // A world-shaped (2:1) map opens on the globe, as does one
+            // designed as a globe in the editor; any other on the poster.
+            mode:
+              handoff.origin?.globe || !needsFit(size.width, size.height)
+                ? "globe"
+                : "poster",
             globe: {
               ...handoff.document.globe,
-              fit: "contain",
+              // As the editor's globe showed it (kept in proportion by default).
+              fit:
+                handoff.document.globe.fit === "stretch"
+                  ? "stretch"
+                  : "contain",
               fill: handoff.origin?.background ?? DEFAULT_FILL,
             },
             poster: { ...DEFAULT_POSTER, ...handoff.document.poster },

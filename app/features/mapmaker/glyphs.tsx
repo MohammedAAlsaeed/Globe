@@ -358,6 +358,29 @@ const PATHS: Record<string, React.ReactNode> = {
   ),
   undo: <path d="M7 7 3 11l4 4M3 11h10.5a6.5 6.5 0 1 1 0 13H10" />,
   redo: <path d="M17 7l4 4-4 4M21 11H10.5a6.5 6.5 0 1 0 0 13H14" />,
+  // Lucide "globe" (MIT) — the live globe panel.
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+      <path d="M2 12h20" />
+    </>
+  ),
+  // A globe cut into gores: the cut lines over the map.
+  globeCuts: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2v20" strokeDasharray="2 2.5" />
+      <path
+        d="M12 2a10 10 0 0 0-5 10 10 10 0 0 0 5 10"
+        strokeDasharray="2 2.5"
+      />
+      <path
+        d="M12 2a10 10 0 0 1 5 10 10 10 0 0 1-5 10"
+        strokeDasharray="2 2.5"
+      />
+    </>
+  ),
   // Lucide "history" (MIT) — a clock turning back, for the map's versions.
   history: (
     <>

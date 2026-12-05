@@ -217,6 +217,28 @@ class MapTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['document']);
     }
 
+    public function test_the_globe_settings_follow_the_print_studios_limits(): void
+    {
+        $user = User::factory()->create();
+        $map = fn (array $globe) => ['name' => 'X', 'width' => 512, 'height' => 512, 'document' => $this->document(['globe' => $globe])];
+
+        $id = $this->actingAs($user)->postJson('/api/v1/maps', $map(['gores' => 24, 'offset' => -12.5, 'fit' => 'stretch']))
+            ->assertCreated()->json('data.id');
+        $this->getJson("/api/v1/maps/{$id}")->assertJsonPath('document.globe.gores', 24)
+            ->assertJsonPath('document.globe.offset', -12.5);
+
+        foreach ([
+            ['gores' => 13, 'offset' => 0, 'fit' => 'contain'],
+            ['gores' => 4, 'offset' => 0, 'fit' => 'contain'],
+            ['gores' => 12, 'offset' => 200, 'fit' => 'contain'],
+            ['gores' => 12, 'offset' => 0, 'fit' => 'zoom'],
+            ['gores' => 12, 'offset' => 0],
+            ['gores' => 12, 'offset' => 0, 'fit' => 'contain', 'extra' => 1],
+        ] as $globe) {
+            $this->postJson('/api/v1/maps', $map($globe))->assertUnprocessable();
+        }
+    }
+
     public function test_rename_and_thumbnail(): void
     {
         $user = User::factory()->create();

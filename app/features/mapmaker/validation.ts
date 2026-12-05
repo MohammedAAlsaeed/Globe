@@ -14,6 +14,7 @@ import type { MMLayer, MMObject, MMProject } from "./types";
 import { validLine } from "./lines/validate";
 import { validText } from "./text/validate";
 import { validShape } from "./shapes/validate";
+import { validGlobe } from "./globe/guides";
 
 const finite = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -366,6 +367,7 @@ export function validateProject(value: unknown): MMProject {
     !hexColor(p.background) ||
     typeof p.snapToGrid !== "boolean" ||
     (p.seamless !== undefined && typeof p.seamless !== "boolean") ||
+    (p.globe !== undefined && !validGlobe(p.globe)) ||
     !Array.isArray(p.layers) ||
     p.layers.length === 0 ||
     p.layers.length > 40 ||

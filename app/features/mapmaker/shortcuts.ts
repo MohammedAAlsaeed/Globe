@@ -290,6 +290,22 @@ export const SHORTCUTS = [
     customizable: true,
   },
   {
+    id: "view.globeGuides",
+    group: "view",
+    labelKey: "glGuides",
+    contexts: ["global"],
+    keys: ["Shift+KeyG"],
+    customizable: true,
+  },
+  {
+    id: "view.globe",
+    group: "view",
+    labelKey: "glTitle",
+    contexts: ["global"],
+    keys: ["Shift+KeyO"],
+    customizable: true,
+  },
+  {
     id: "help.controls",
     group: "view",
     labelKey: "ctOpenControls",

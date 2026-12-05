@@ -8,8 +8,9 @@
  */
 import type { IconId } from "../studio/domain/icons";
 import type { LineNode } from "./lines/geometry";
+import type { MMGlobe } from "./globe/guides";
 
-export type { IconId, LineNode };
+export type { IconId, LineNode, MMGlobe };
 export type Point = { x: number; y: number };
 export type Biome =
   "forest" | "mountains" | "desert" | "water" | "grass" | "swamp";
@@ -816,6 +817,10 @@ export interface MMProject {
    * template): land decoration and depth shading flow across that seam, so
    * a printed globe shows no join. Unset = false. */
   seamless?: boolean;
+  /** How the map is printed as a globe: its gores, where they are cut and
+   * how a map that isn't 2:1 goes round the sphere (./globe/guides). Unset =
+   * the defaults (12 gores, no offset, kept in proportion). */
+  globe?: MMGlobe;
   updatedAt: number;
   /** Set when the project is saved in the cloud (see features/account). */
   cloud?: CloudBinding;

@@ -12,6 +12,7 @@ import {
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import Konva from "konva";
 import {
@@ -178,6 +179,26 @@ import { deleteProject, exportProjectToFile, saveProject } from "./storage";
 import { useCloudSync } from "./cloud/useCloudSync";
 import { CloudStatusBar, ConflictDialog } from "./cloud/CloudControls";
 import { RevisionsDialog } from "./cloud/RevisionsDialog";
+import { GlobeGuides, GlobePing } from "./globe/GlobeGuides";
+import type { GlobeTextIssue } from "./globe/GlobePanel";
+import {
+  boxIssues,
+  globeOf,
+  offsetAvoiding,
+  placement,
+  polarZones,
+  seams,
+  type Box as GlobeBox,
+  type GlobeIssue,
+  type MMGlobe,
+} from "./globe/guides";
+import { loadGlobeView, saveGlobeView, type GlobeView } from "./globe/view";
+
+// The live globe (Three.js) loads only when its panel is first opened.
+const GlobePanel = dynamic(() => import("./globe/GlobePanel"), {
+  ssr: false,
+  loading: () => <aside className="mm-globe-panel loading" />,
+});
 import { UpgradeDialog } from "../account/UpgradeDialog";
 import { GUEST_LIMITS } from "../account/types";
 import { ExportImageDialog } from "./components/ExportImageDialog";
@@ -665,6 +686,31 @@ export function MapCreatorEditor({
     [exportLimit, setExportLimit] = useState<number | null>(null);
   // The cloud map's history (cloud/RevisionsDialog).
   const [revisionsOpen, setRevisionsOpen] = useState(false);
+  // The globe: guides over the map and the live 3D panel (./globe).
+  const [globeView, setGlobeViewState] = useState<GlobeView>(loadGlobeView);
+  const setGlobeView = useCallback(
+    (patch: Partial<GlobeView> | ((v: GlobeView) => Partial<GlobeView>)) => {
+      setGlobeViewState((v) => {
+        const next = {
+          ...v,
+          ...(typeof patch === "function" ? patch(v) : patch),
+        };
+        saveGlobeView(next);
+        return next;
+      });
+    },
+    [],
+  );
+  /** Texts printing as a globe would split or squeeze (measured on the stage). */
+  const [globeIssues, setGlobeIssues] = useState<
+    (GlobeTextIssue & { box: GlobeBox })[]
+  >([]);
+  /** A place on the map just picked on the globe, marked for a moment. */
+  const [globePing, setGlobePing] = useState<{
+    x: number;
+    y: number;
+    at: number;
+  } | null>(null);
   const exportMaxPx = user?.plan.max_export_px ?? GUEST_LIMITS.max_export_px;
   // The keyboard shortcuts in force (defaults, or the person's own).
   const keys = useShortcuts();
@@ -1092,6 +1138,94 @@ export function MapCreatorEditor({
     tileW = W / project.tileCols,
     tileH = H / project.tileRows;
 
+  // ---- The globe (./globe): where the map's gores are cut, and checks ----
+  const globe = globeOf(project),
+    globePlace = useMemo(
+      () => placement(project.width, project.height, globe.fit),
+      [project.width, project.height, globe.fit],
+    ),
+    globeActive = globeView.guides || globeView.panel;
+  /** Changes the map's globe settings (an undoable edit, saved with the map). */
+  const setGlobe = useCallback(
+    (patch: Partial<MMGlobe>, coalesce?: string) =>
+      setProject(
+        (p) => ({
+          ...p,
+          globe: { ...globeOf(p), ...patch },
+          updatedAt: Date.now(),
+        }),
+        coalesce,
+      ),
+    [setProject],
+  );
+  // Each text's outline, against the cut lines and the polar zones: measured
+  // from the drawn texts a moment after the map changes (only while the
+  // globe is shown).
+  useEffect(() => {
+    if (!globeActive) return;
+    const timer = setTimeout(() => {
+      const stage = stageRef.current;
+      if (!stage || W <= 0 || H <= 0) return;
+      const cuts = seams(globePlace, globe),
+        zones = polarZones(globePlace),
+        found: (GlobeTextIssue & { box: GlobeBox })[] = [];
+      for (const layer of project.layers) {
+        if (!layer.visible) continue;
+        for (const o of layer.objects) {
+          if (o.kind !== "text" || o.hidden || !o.text.trim()) continue;
+          const node = findNode(stage, o.id);
+          if (!node) continue;
+          const r = node.getClientRect({ relativeTo: stage }),
+            box: GlobeBox = {
+              x0: r.x / W,
+              y0: r.y / H,
+              x1: (r.x + r.width) / W,
+              y1: (r.y + r.height) / H,
+            };
+          // Wholly off the map: not printed.
+          if (box.x1 <= 0 || box.x0 >= 1 || box.y1 <= 0 || box.y0 >= 1)
+            continue;
+          const kinds: GlobeIssue[] = boxIssues(box, cuts, zones);
+          if (kinds.length)
+            found.push({
+              id: o.id,
+              label: (o.name || o.text).replace(/\s+/g, " ").slice(0, 40),
+              kinds,
+              box,
+            });
+        }
+      }
+      // Split texts first: they matter most.
+      found.sort(
+        (a, b) => +b.kinds.includes("seam") - +a.kinds.includes("seam"),
+      );
+      setGlobeIssues(found);
+    }, 250);
+    return () => clearTimeout(timer);
+    // `globe` is read through its fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    globeActive,
+    project.layers,
+    W,
+    H,
+    globePlace,
+    globe.gores,
+    globe.offset,
+  ]);
+  /** An offset that frees every split text, when one exists. */
+  const globeSuggestedOffset = useMemo(() => {
+    const split = globeIssues.filter((i) => i.kinds.includes("seam"));
+    if (!split.length) return null;
+    const offset = offsetAvoiding(
+      split.map((i) => i.box),
+      globePlace,
+      globe,
+    );
+    return offset === null || offset === globe.offset ? null : offset;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globeIssues, globePlace, globe.gores, globe.offset]);
+
   useLayoutEffect(() => {
     viewRef.current = { w: W, h: H };
   }, [W, H]);
@@ -1345,6 +1479,16 @@ export function MapCreatorEditor({
       if (is("view.grid")) {
         e.preventDefault();
         setProject((p) => ({ ...p, snapToGrid: !p.snapToGrid }));
+        return;
+      }
+      if (is("view.globeGuides")) {
+        e.preventDefault();
+        setGlobeView((v) => ({ guides: !v.guides }));
+        return;
+      }
+      if (is("view.globe")) {
+        e.preventDefault();
+        setGlobeView((v) => ({ panel: !v.panel }));
         return;
       }
       if (is("edit.undo")) {
@@ -5161,6 +5305,48 @@ export function MapCreatorEditor({
   }
   /** A small preview of the map for the gallery (editor chrome hidden). */
   async function captureThumbnail(): Promise<Blob | null> {
+    const canvas = await captureMapCanvas(480);
+    if (!canvas) return null;
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+  }
+  /** Scrolls the view so a map point (fractions of the map) is in the
+   *  middle, and marks it for a moment (picked on the globe). */
+  function jumpToMapPoint(x: number, y: number) {
+    const el = containerRef.current,
+      box = stageBoxRef.current;
+    if (!el || !box) return;
+    const r = box.getBoundingClientRect(),
+      v = el.getBoundingClientRect();
+    el.scrollTo({
+      left:
+        el.scrollLeft + r.left + x * r.width - (v.left + el.clientWidth / 2),
+      top: el.scrollTop + r.top + y * r.height - (v.top + el.clientHeight / 2),
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    setGlobePing({ x, y, at: Date.now() });
+  }
+  /** Selects a text the globe would split or squeeze, and shows it. */
+  function focusGlobeIssue(id: string) {
+    const issue = globeIssues.find((i) => i.id === id);
+    if (!issue) return;
+    if (tool !== "select") selectTool("select");
+    selectOnly(id);
+    // After the side panels have changed for the new tool and selection
+    // (they resize the view, and with it the map).
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        jumpToMapPoint(
+          (issue.box.x0 + issue.box.x1) / 2,
+          (issue.box.y0 + issue.box.y1) / 2,
+        ),
+      ),
+    );
+  }
+  /** The map as drawn on screen, at most `maxWidth` wide (never upscaled),
+   *  without the editor's chrome: the gallery preview and the live globe. */
+  async function captureMapCanvas(
+    maxWidth: number,
+  ): Promise<HTMLCanvasElement | null> {
     const stage = stageRef.current;
     if (!stage || W <= 0) return null;
     await ensureTextFonts();
@@ -5172,7 +5358,7 @@ export function MapCreatorEditor({
     const wasVisible = chrome.map((n) => n.visible());
     chrome.forEach((n) => n.visible(false));
     // GPU land layers show only what's on screen: the whole layer, small.
-    const k = Math.min(1, 480 / W),
+    const k = Math.min(project.width / W, maxWidth / W),
       restore: (() => void)[] = [];
     for (const layer of project.layers) {
       if (!layer.visible || layer.role !== "land") continue;
@@ -5217,7 +5403,7 @@ export function MapCreatorEditor({
       chrome.forEach((n, i) => n.visible(wasVisible[i]));
       restore.forEach((f) => f());
     }
-    return new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+    return canvas;
   }
   async function handlePrint() {
     const stage = stageRef.current;
@@ -5253,7 +5439,17 @@ export function MapCreatorEditor({
       );
       if (!blob) return;
       await saveHandoff({
-        document: { ...DEFAULT_DOCUMENT, name: project.name || "My map" },
+        document: {
+          ...DEFAULT_DOCUMENT,
+          name: project.name || "My map",
+          // The gores the editor's globe guides showed, cut the same way.
+          globe: {
+            ...DEFAULT_DOCUMENT.globe,
+            gores: globe.gores,
+            offset: globe.offset,
+            fit: globe.fit,
+          },
+        },
         source: blob,
         filename: fileName(project.name || "map", "png"),
         // Where it came from: the print studio names it, offers the way back
@@ -5263,6 +5459,9 @@ export function MapCreatorEditor({
           name: project.name || "",
           mapId: cloud?.id ?? null,
           background: project.background,
+          // Designed as a globe (its settings or guides used): it opens on
+          // the globe, whatever its shape.
+          globe: !!project.globe || globeActive,
         },
       });
       router.push("/print?handoff=1");
@@ -5960,6 +6159,14 @@ export function MapCreatorEditor({
                 <Glyph name="history" size={16} />
               </button>
             )}
+            <button
+              className={`mm-back${globeView.panel ? " active" : ""}`}
+              title={`${t("glTitle")} (${shortcutLabel("view.globe", keys)})`}
+              aria-pressed={globeView.panel}
+              onClick={() => setGlobeView({ panel: !globeView.panel })}
+            >
+              <Glyph name="globe" size={16} />
+            </button>
             <input
               className="mm-title-input"
               value={project.name}
@@ -6148,6 +6355,24 @@ export function MapCreatorEditor({
                     icon={handMode ? "check" : undefined}
                     onClick={() => {
                       setHandMode((h) => !h);
+                      setShowEditMenu(false);
+                    }}
+                  />
+                  <MenuRow
+                    label={t("glGuides")}
+                    shortcut={shortcutLabel("view.globeGuides", keys)}
+                    icon={globeView.guides ? "check" : undefined}
+                    onClick={() => {
+                      setGlobeView({ guides: !globeView.guides });
+                      setShowEditMenu(false);
+                    }}
+                  />
+                  <MenuRow
+                    label={t("glTitle")}
+                    shortcut={shortcutLabel("view.globe", keys)}
+                    icon={globeView.panel ? "check" : undefined}
+                    onClick={() => {
+                      setGlobeView({ panel: !globeView.panel });
                       setShowEditMenu(false);
                     }}
                   />
@@ -7393,6 +7618,23 @@ export function MapCreatorEditor({
                       {/* Editor-only overlays: live drafts and the marquee. Hidden
                   when rendering the map for print. */}
                       <Layer ref={overlayLayerRef} listening={false}>
+                        {globeView.guides && (
+                          <GlobeGuides
+                            W={W}
+                            H={H}
+                            place={globePlace}
+                            globe={globe}
+                            issues={globeIssues}
+                          />
+                        )}
+                        {globePing && (
+                          <GlobePing
+                            key={globePing.at}
+                            x={globePing.x * W}
+                            y={globePing.y * H}
+                            onDone={() => setGlobePing(null)}
+                          />
+                        )}
                         {tool === "land" && landTool.erase && (
                           <LandDraftOutline W={W} H={H} />
                         )}
@@ -7780,6 +8022,28 @@ export function MapCreatorEditor({
                   </div>
                 </div>
               </div>
+              {globeView.panel && (
+                <GlobePanel
+                  capture={captureMapCanvas}
+                  changeKey={project.layers}
+                  mapWidth={project.width}
+                  mapHeight={project.height}
+                  background={project.background}
+                  globe={globe}
+                  onGlobeChange={setGlobe}
+                  guides={globeView.guides}
+                  onToggleGuides={() =>
+                    setGlobeView({ guides: !globeView.guides })
+                  }
+                  issues={globeIssues}
+                  suggestedOffset={globeSuggestedOffset}
+                  onFocusText={focusGlobeIssue}
+                  onJump={jumpToMapPoint}
+                  onPrint={() => void handlePrint()}
+                  printing={printing}
+                  onClose={() => setGlobeView({ panel: false })}
+                />
+              )}
               <div className="mm-status-bar">
                 <CloudStatusBar status={sync.status} onSave={sync.saveNow} />
                 <div className="mm-status-group mm-status-center">
