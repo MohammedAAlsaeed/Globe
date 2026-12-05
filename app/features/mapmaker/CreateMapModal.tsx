@@ -21,6 +21,14 @@ import {
   type EarthLayer,
 } from "./templates/earth";
 import { loadEarth, povName } from "./templates/load";
+import {
+  BUILTIN_TEMPLATES,
+  TEMPLATE_LAYERS,
+  buildTemplateProject,
+  isBuiltinTemplate,
+  type TemplateLayer,
+} from "./templates/procedural";
+import { TemplateThumb } from "./templates/TemplateThumb";
 import { EARTH_PREVIEW_LAND } from "./templates/earthPreview.generated";
 import type { AspectPreset, MMProject, ResolutionTier } from "./types";
 import { isHidden, useContentControls } from "./contentControls";
@@ -30,7 +38,8 @@ import { GUEST_LIMITS, type MapTemplateInfo } from "../account/types";
 import { errorMessage } from "../account/ui";
 import { ApiError } from "@/lib/api/client";
 
-/** Blank, the built-in Earth, or an official template's id. */
+/** Blank, the Earth, a template drawn from a seed (./templates/procedural),
+ * or an official template's id. */
 type Template = "blank" | "earth" | (string & {});
 
 /**
@@ -87,6 +96,10 @@ export function CreateMapModal({
   }, []);
   const earthMode = template === "earth" && !earthHidden,
     chosen = official.find((x) => x.id === template && !x.locked) ?? null,
+    builtin =
+      isBuiltinTemplate(template) && !isHidden("template", template)
+        ? template
+        : null,
     detail = earthDetail(resolution);
   // Fetch the Earth as soon as it is picked (its points of view fill the list).
   useEffect(() => {
@@ -172,7 +185,19 @@ export function CreateMapModal({
         setBusy(false);
         return;
       }
-    } else
+    } else if (builtin)
+      project = buildTemplateProject(builtin, {
+        name,
+        resolutionTier: resolution,
+        aspect,
+        cols: effectiveCols,
+        rows: effectiveRows,
+        lang: earthLang,
+        layerNames: Object.fromEntries(
+          TEMPLATE_LAYERS.map((k) => [k, t(`mmTplLayer_${k}`)]),
+        ) as Record<TemplateLayer, string>,
+      });
+    else
       project = createProject({
         name,
         resolutionTier: resolution,
@@ -261,6 +286,20 @@ export function CreateMapModal({
               <b>{t("mmTplEarth")}</b>
               <small>{t("mmTplEarthNote")}</small>
             </button>
+          )}
+          {BUILTIN_TEMPLATES.filter((id) => !isHidden("template", id)).map(
+            (id) => (
+              <button
+                key={id}
+                type="button"
+                className={`mm-option-card mm-template-card ${builtin === id ? "selected" : ""}`}
+                onClick={() => setTemplate(id)}
+              >
+                <TemplateThumb id={id} />
+                <b>{t(`mmTpl_${id}`)}</b>
+                <small>{t(`mmTpl_${id}Note`)}</small>
+              </button>
+            ),
           )}
           {official.map((x) => (
             <button
@@ -366,6 +405,26 @@ export function CreateMapModal({
             </select>
           </label>
           <small className="mm-template-hint">{t("mmEarthCredit")}</small>
+        </>
+      )}
+      {builtin && (
+        <>
+          <p className="mm-template-note">{t("mmTplDrawnNote")}</p>
+          <div className="mm-modal-section">
+            <span className="mm-modal-label">{t("mmEarthNames")}</span>
+            <div className="mm-option-grid mm-template-grid">
+              {(["ar", "en"] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`mm-option-card ${earthLang === l ? "selected" : ""}`}
+                  onClick={() => setEarthLang(l)}
+                >
+                  <b lang={l}>{l === "ar" ? "العربية" : "English"}</b>
+                </button>
+              ))}
+            </div>
+          </div>
         </>
       )}
       {!earthMode && !chosen && (

@@ -26,6 +26,8 @@ import { PlanMeter, VerifyNotice } from "../account/MapsPage";
 import type { CloudMap, MapTemplateInfo, Plan, User } from "../account/types";
 import { SiteHeader, errorMessage } from "../account/ui";
 import { CreateMapModal, EarthThumb } from "../mapmaker/CreateMapModal";
+import { BUILTIN_TEMPLATES } from "../mapmaker/templates/procedural";
+import { TemplateThumb } from "../mapmaker/templates/TemplateThumb";
 import { isHidden, useContentControls } from "../mapmaker/contentControls";
 import { Glyph } from "../mapmaker/glyphs";
 import { listProjects, stashInitialProject } from "../mapmaker/storage";
@@ -113,7 +115,8 @@ export function HomePage() {
 }
 
 // ---- templates (both pages) --------------------------------------------------------
-/** The Earth and the official templates as cards; nothing when there are none. */
+/** The Earth, the drawn templates and the official ones as cards; nothing
+ * when there are none. */
 function TemplateStrip({ start, lead }: { start: StartMap; lead: string }) {
   const { t, i18n } = useTranslation();
   useContentControls();
@@ -128,8 +131,9 @@ function TemplateStrip({ start, lead }: { start: StartMap; lead: string }) {
       live = false;
     };
   }, []);
-  const earth = !isHidden("template", "earth");
-  if (!earth && official.length === 0) return null;
+  const earth = !isHidden("template", "earth"),
+    drawn = BUILTIN_TEMPLATES.filter((id) => !isHidden("template", id));
+  if (!earth && !drawn.length && official.length === 0) return null;
   const ar = i18n.language?.startsWith("ar");
   return (
     <section className="home-section" aria-labelledby="home-templates">
@@ -145,6 +149,13 @@ function TemplateStrip({ start, lead }: { start: StartMap; lead: string }) {
             <small>{t("mmTplEarthNote")}</small>
           </button>
         )}
+        {drawn.map((id) => (
+          <button key={id} className="home-template" onClick={() => start(id)}>
+            <TemplateThumb id={id} />
+            <b>{t(`mmTpl_${id}`)}</b>
+            <small>{t(`mmTpl_${id}Note`)}</small>
+          </button>
+        ))}
         {official.map((x) => (
           <button
             key={x.id}
