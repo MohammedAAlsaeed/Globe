@@ -67,6 +67,43 @@ jobs:
           awk -v k="$kib" 'BEGIN { exit !(k != "" && k < 2900) }' \
             || { echo "::error::Worker bundle is ${kib} KiB gzip: close to or over the 3 MiB free-plan limit."; exit 1; }
 
+  e2e:
+    name: Editor (end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      NEXT_PUBLIC_APP_ENV: develop
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      # No API in this job: the tests draw as a guest, on the device.
+      NEXT_PUBLIC_API_URL: http://localhost:9
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Editor tests (Playwright)
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: app/test-results/
+          retention-days: 7
+
   api:
     name: API (${{ matrix.db }})
     runs-on: ubuntu-latest

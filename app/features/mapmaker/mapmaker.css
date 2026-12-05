@@ -261,6 +261,10 @@
   border-radius: 8px;
   padding: 6px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  /* Longer than a short window: it scrolls, every command stays reachable. */
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .mm-menu-heading {
   font-size: 9.5px;

@@ -14,7 +14,8 @@
     "format": "prettier --write app components features lib tests",
     "build:webpack": "next build --webpack",
     "fonts:catalog": "node --import tsx scripts/build-font-catalog.mjs",
-    "templates:earth": "node scripts/build-earth-template.mjs"
+    "templates:earth": "node scripts/build-earth-template.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",
@@ -35,6 +36,7 @@
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.20.15",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
