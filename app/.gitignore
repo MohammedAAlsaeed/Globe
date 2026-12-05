@@ -48,3 +48,7 @@ next-env.d.ts
 
 # downloaded template sources (scripts/build-earth-template.mjs)
 /scripts/.cache/
+
+# Playwright (npm run test:e2e)
+/test-results/
+/playwright-report/

@@ -261,6 +261,10 @@
   border-radius: 8px;
   padding: 6px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  /* Longer than a short window: it scrolls, every command stays reachable. */
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .mm-menu-heading {
   font-size: 9.5px;
@@ -710,7 +714,8 @@
   border-bottom-color: var(--mm-accent);
 }
 .mm-objects-tab,
-.mm-layers-tab {
+.mm-layers-tab,
+.mm-history-tab {
   flex: 1;
   overflow-y: auto;
   padding: 12px;
@@ -3973,4 +3978,147 @@ dialog.mm-ct-dialog {
 }
 .mm-stc-upload .mm-txc-upload {
   margin-inline-start: 0;
+}
+
+/* History tab: every kept undo step, the current one marked */
+.mm-history-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mm-muted);
+}
+.mm-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mm-history-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text);
+  font-size: 12px;
+  text-align: start;
+}
+.mm-history-step span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-history-step:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.mm-history-step.current {
+  border-color: var(--mm-accent);
+  background: rgba(224, 164, 88, 0.12);
+}
+.mm-history-step.undone {
+  color: var(--mm-muted);
+  opacity: 0.6;
+}
+
+/* First-run tour: one part of the editor lit up, a card beside it */
+.mm-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+}
+.mm-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.55);
+}
+.mm-tour-spot {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--mm-accent),
+    0 0 0 9999px rgba(8, 10, 16, 0.55);
+  transition:
+    left 0.25s ease,
+    top 0.25s ease,
+    width 0.25s ease,
+    height 0.25s ease;
+}
+.mm-tour-card {
+  position: absolute;
+  width: 300px;
+  pointer-events: auto;
+  background: var(--mm-panel, #1c1f26);
+  color: var(--mm-text);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  transition:
+    left 0.25s ease,
+    top 0.25s ease;
+}
+.mm-tour-card h2 {
+  margin: 4px 0 6px;
+  font-size: 15px;
+}
+.mm-tour-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--mm-muted);
+}
+.mm-tour-count {
+  font-size: 11px;
+  color: var(--mm-accent);
+}
+.mm-tour-dots {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0;
+}
+.mm-tour-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mm-border);
+}
+.mm-tour-dots span.on {
+  background: var(--mm-accent);
+}
+.mm-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mm-tour-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--mm-border);
+  background: transparent;
+  color: var(--mm-text);
+  font-size: 12px;
+}
+.mm-tour-actions .mm-tour-skip {
+  margin-inline-end: auto;
+  border-color: transparent;
+  color: var(--mm-muted);
+  padding-inline: 0;
+}
+.mm-tour-actions .mm-tour-next {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: #1a1408;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-tour-spot,
+  .mm-tour-card {
+    transition: none;
+  }
 }

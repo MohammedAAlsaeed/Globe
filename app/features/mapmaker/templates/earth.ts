@@ -21,17 +21,20 @@ import {
   computeCanvasSize,
   createLayer,
 } from "../domain";
-import { DEFAULT_LAND_TOOL } from "../brush/land";
 import { DEFAULT_COAST } from "../brush/coastStyles";
-import { newSeed } from "../brush/noise";
-import { builtinLineStyles } from "../lines/state";
-import { BUILTIN_TEXT_STYLES, FACTORY_TEXT_LOOK } from "../text/state";
 import { builtinKey } from "../stamps/catalog";
+import {
+  labelLook,
+  land,
+  line,
+  lineLook,
+  q5,
+  text,
+  textStyle,
+  type Pt,
+} from "./parts";
 import type {
   CoastEffect,
-  LineColorStroke,
-  LineLook,
-  LineNode,
   MMLand,
   MMLayer,
   MMLine,
@@ -39,7 +42,6 @@ import type {
   MMStamp,
   MMText,
   ResolutionTier,
-  TextLook,
 } from "../types";
 
 // ---- the template file ----------------------------------------------------------------
@@ -121,8 +123,6 @@ export const EARTH_COLS = 36;
 export const EARTH_ROWS = 18;
 
 // ---- decoding -------------------------------------------------------------------------
-type Pt = { x: number; y: number };
-const q5 = (v: number) => Math.round(v * 1e5) / 1e5;
 
 export function decodePath(p: EncodedPath, scale: number): Pt[] {
   const out: Pt[] = [];
@@ -146,49 +146,6 @@ function shownIn(
 }
 
 // ---- looks ----------------------------------------------------------------------------
-function lineLook(stroke: Partial<LineColorStroke>, opacity: number): LineLook {
-  const base =
-    builtinLineStyles().find((s) => s.id === "p:river")?.look ??
-    builtinLineStyles()[0].look;
-  return {
-    ...base,
-    mode: "color",
-    stroke: { ...base.stroke, blur: 0, casing: 0, ...stroke },
-    opacity,
-  };
-}
-
-function textStyle(id: string): TextLook {
-  return (
-    BUILTIN_TEXT_STYLES.find((s) => s.id === `t:${id}`)?.look ??
-    FACTORY_TEXT_LOOK
-  );
-}
-
-/** A name's look: the built-in style, sized for a whole-world map. Arabic
- * keeps its letters joined (no letter spacing, no capitals). */
-function labelLook(
-  styleId: string,
-  size: number,
-  lang: "ar" | "en",
-  patch: Partial<TextLook> = {},
-): TextLook {
-  const s = textStyle(styleId),
-    look: TextLook = {
-      ...s,
-      ...patch,
-      size,
-      lang,
-      curveMode: "straight",
-      curve: 0,
-    };
-  if (lang === "ar") {
-    look.letterSpacing = 0;
-    look.caps = false;
-  }
-  return look;
-}
-
 const countrySize = (rank: number) =>
   rank <= 2
     ? 0.0062
@@ -289,56 +246,6 @@ function chunks(pts: Pt[], max = 1900): Pt[][] {
   for (let i = 0; i < pts.length - 1; i += max - 1)
     out.push(pts.slice(i, Math.min(pts.length, i + max)));
   return out;
-}
-
-function line(
-  pts: Pt[],
-  look: LineLook,
-  styleId: string | null,
-  name?: string,
-): MMLine {
-  return {
-    id: crypto.randomUUID(),
-    kind: "line",
-    closed: false,
-    nodes: pts.map((p): LineNode => ({ x: p.x, y: p.y })),
-    ...look,
-    styleId,
-    ...(name ? { name } : {}),
-  };
-}
-
-function land(points: Pt[], erase: boolean): MMLand {
-  return {
-    id: crypto.randomUUID(),
-    kind: "land",
-    mode: "polygon",
-    erase,
-    points,
-    edge: DEFAULT_LAND_TOOL.edge,
-    rough: false,
-    seed: newSeed(),
-  };
-}
-
-function text(
-  words: string,
-  x: number,
-  y: number,
-  look: TextLook,
-  styleId: string,
-): MMText {
-  return {
-    id: crypto.randomUUID(),
-    kind: "text",
-    text: words,
-    x: q5(x),
-    y: q5(y),
-    rotation: 0,
-    boxWidth: null,
-    ...look,
-    styleId,
-  };
 }
 
 function graticule(): MMLine[] {

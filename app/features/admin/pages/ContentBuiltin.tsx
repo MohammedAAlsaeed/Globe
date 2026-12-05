@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- previews are data URLs drawn by the editor's own engines */
 /**
  * The art that ships inside the web app — built-in stamps, line art, line /
- * text / shape styles, textures and the Earth template — shown exactly as
+ * text / shape styles, textures and the built-in templates — shown exactly as
  * the editor draws it, each with a switch: shown to customers, or hidden.
  *
  * This art is code, so it is never deleted: hiding takes an item out of the
@@ -36,6 +36,8 @@ import {
   type ControlKind,
 } from "../../mapmaker/contentControls";
 import { EarthThumb } from "../../mapmaker/CreateMapModal";
+import { BUILTIN_TEMPLATES } from "../../mapmaker/templates/procedural";
+import { TemplateThumb } from "../../mapmaker/templates/TemplateThumb";
 import {
   TEXTURES,
   TEXTURE_CATEGORIES,
@@ -167,6 +169,12 @@ function itemsOf(kind: ControlKind, t: T): Item[] {
           note: t("mmTplEarthNote"),
           preview: <EarthThumb />,
         },
+        ...BUILTIN_TEMPLATES.map((id) => ({
+          key: id,
+          label: t(`mmTpl_${id}`),
+          note: t(`mmTpl_${id}Note`),
+          preview: <TemplateThumb id={id} />,
+        })),
       ];
   }
 }
