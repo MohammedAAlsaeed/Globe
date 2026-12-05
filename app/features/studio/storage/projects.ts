@@ -10,6 +10,9 @@ export interface SourceOrigin {
   mapId: string | null;
   /** The map's background (its sea), to fill the globe around a non-2:1 map. */
   background: string;
+  /** Designed as a globe in the editor (with its gores set there): it opens
+   * on the globe whatever its shape. */
+  globe?: boolean;
 }
 export interface SavedProject {
   document: StudioDocument;
@@ -27,12 +30,14 @@ export function validOrigin(v: unknown): SourceOrigin | undefined {
     (o.mapId === null ||
       (typeof o.mapId === "string" && /^[\w-]{1,64}$/.test(o.mapId))) &&
     typeof o.background === "string" &&
-    /^#[0-9a-f]{6}$/i.test(o.background)
+    /^#[0-9a-f]{6}$/i.test(o.background) &&
+    (o.globe === undefined || typeof o.globe === "boolean")
     ? {
         kind: "editor",
         name: o.name,
         mapId: o.mapId as string | null,
         background: o.background,
+        ...(o.globe ? { globe: true } : {}),
       }
     : undefined;
 }

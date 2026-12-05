@@ -2065,6 +2065,253 @@
   width: 56px;
 }
 
+/* ---- The live globe (globe/GlobePanel), over the canvas's corner ---- */
+.mm-appbar .mm-back.active {
+  color: var(--mm-accent);
+  background: rgba(224, 164, 88, 0.12);
+}
+.mm-globe-panel {
+  position: absolute;
+  inset-inline-end: 12px;
+  /* Below the tool options bar, clear of the status bars at the bottom. */
+  top: 52px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 272px;
+  max-height: calc(100% - 150px);
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  background: rgba(28, 32, 37, 0.96);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  color: var(--mm-text);
+  font-size: 12px;
+  scrollbar-width: thin;
+}
+.mm-globe-panel.large {
+  width: 380px;
+}
+.mm-globe-panel.loading {
+  height: 300px;
+}
+.mm-globe-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-globe-head b {
+  font-family: var(--serif), serif;
+  font-size: 14px;
+}
+.mm-globe-updating {
+  font-size: 10.5px;
+  color: var(--mm-muted);
+}
+.mm-globe-head-actions {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.mm-globe-head-actions button,
+.mm-globe-stepper button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-muted);
+  cursor: pointer;
+}
+.mm-globe-head-actions button:hover,
+.mm-globe-stepper button:hover:not(:disabled) {
+  background: #22262c;
+  color: var(--mm-accent);
+}
+.mm-globe-head-actions button.active {
+  color: var(--mm-accent);
+  background: rgba(224, 164, 88, 0.12);
+}
+.mm-globe-canvas {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 45%, #232a33, #12151a 70%);
+  cursor: grab;
+  overflow: hidden;
+  touch-action: none;
+}
+.mm-globe-canvas:active {
+  cursor: grabbing;
+}
+.mm-globe-note {
+  margin: 0;
+  color: #f5c2b3;
+  white-space: normal;
+}
+.mm-globe-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-globe-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-globe-row > span {
+  flex: none;
+  width: 78px;
+  color: var(--mm-muted);
+}
+.mm-globe-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--mm-accent);
+}
+.mm-globe-row output {
+  min-width: 34px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: plaintext;
+}
+.mm-globe-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--mm-border);
+  border-radius: 7px;
+  background: #15181c;
+}
+.mm-globe-stepper button {
+  font-size: 15px;
+}
+.mm-globe-stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mm-globe-stepper output {
+  min-width: 24px;
+  text-align: center;
+}
+.mm-globe-segment {
+  display: flex;
+  flex: 1;
+  border: 1px solid var(--mm-border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.mm-globe-segment button {
+  flex: 1;
+  padding: 5px 6px;
+  border: 0;
+  background: #15181c;
+  color: var(--mm-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.mm-globe-segment button.active {
+  background: rgba(224, 164, 88, 0.16);
+  color: var(--mm-accent);
+}
+.mm-globe-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mm-border);
+}
+.mm-globe-checks p {
+  margin: 0;
+  white-space: normal;
+  line-height: 1.5;
+}
+.mm-globe-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #9fcf9a;
+}
+.mm-globe-warn.seam {
+  color: #ff8f80;
+}
+.mm-globe-warn.pole {
+  color: var(--mm-accent);
+}
+.mm-globe-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mm-globe-issues button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--mm-border);
+  border-inline-start: 3px solid var(--mm-accent);
+  border-radius: 6px;
+  background: #15181c;
+  color: var(--mm-text);
+  text-align: start;
+  cursor: pointer;
+}
+.mm-globe-issues button.seam {
+  border-inline-start-color: #ff6b5b;
+}
+.mm-globe-issues button:hover {
+  background: #1f242a;
+}
+.mm-globe-issues span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-globe-issues small {
+  color: var(--mm-muted);
+  font-size: 10.5px;
+}
+.mm-globe-panel .mm-globe-fix {
+  width: 100%;
+}
+.mm-globe-print {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--mm-accent);
+  color: #1a1408;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mm-globe-print:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+@media (max-width: 720px) {
+  .mm-globe-panel,
+  .mm-globe-panel.large {
+    inset-inline: 8px;
+    width: auto;
+    max-height: 60%;
+  }
+  .mm-globe-canvas {
+    max-height: 220px;
+  }
+}
+
 /* ---- Version history (cloud/RevisionsDialog): the export dialog's frame ---- */
 dialog.mm-export-dialog.mm-revisions {
   width: min(520px, calc(100% - 32px));

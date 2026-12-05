@@ -27,6 +27,12 @@ abstract class MapDocumentRequest extends FormRequest
         return [
             'document' => [$required ? 'required' : 'sometimes', 'array'],
             'document.layers' => ['present', 'array', 'max:40'],
+            // How the map is printed as a globe (the editor's globe/guides.ts):
+            // the print studio's own limits, since it is handed over as is.
+            'document.globe' => ['sometimes', 'array:gores,offset,fit'],
+            'document.globe.gores' => ['required_with:document.globe', 'integer', 'between:6,72', 'multiple_of:2'],
+            'document.globe.offset' => ['required_with:document.globe', 'numeric', 'between:-180,180'],
+            'document.globe.fit' => ['required_with:document.globe', 'in:contain,stretch'],
         ];
     }
 
