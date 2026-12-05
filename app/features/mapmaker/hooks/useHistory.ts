@@ -10,7 +10,7 @@ import type { MMProject } from "../types";
  * in time, become one undo step — a slider dragged across its range, or a
  * word typed into a text, is undone in one go instead of a step per pixel or
  * letter. `seal()` ends the current run early (a text's editing finished). */
-interface HistoryState {
+export interface HistoryState {
   present: MMProject;
   past: MMProject[];
   future: MMProject[];
@@ -26,10 +26,15 @@ type HistoryAction =
     }
   | { type: "undo" }
   | { type: "redo" }
-  | { type: "seal" };
+  | { type: "seal" }
+  /** Straight to a step of the timeline (past, present, future in order):
+   * the History panel's click, many undos or redos at once. */
+  | { type: "jump"; to: number };
 
 /** Updates with the same key this close together (ms) merge into one step. */
 export const COALESCE_MS = 1200;
+/** Steps kept to undo (older ones are dropped). */
+export const HISTORY_LIMIT = 60;
 
 export function historyReducer(
   state: HistoryState,
@@ -50,9 +55,20 @@ export function historyReducer(
       return { present: next, past: state.past, future: [], run };
     return {
       present: next,
-      past: [...state.past, state.present].slice(-60),
+      past: [...state.past, state.present].slice(-HISTORY_LIMIT),
       future: [],
       run,
+    };
+  }
+  if (action.type === "jump") {
+    const all = [...state.past, state.present, ...state.future],
+      to = Math.max(0, Math.min(all.length - 1, Math.round(action.to)));
+    if (to === state.past.length) return state;
+    return {
+      present: all[to],
+      past: all.slice(0, to),
+      future: all.slice(to + 1),
+      run: null,
     };
   }
   if (action.type === "seal")
@@ -93,6 +109,10 @@ export function useHistory(initial: MMProject) {
   const undo = useCallback(() => dispatchHistory({ type: "undo" }), []);
   const redo = useCallback(() => dispatchHistory({ type: "redo" }), []);
   const seal = useCallback(() => dispatchHistory({ type: "seal" }), []);
+  const jumpTo = useCallback(
+    (to: number) => dispatchHistory({ type: "jump", to }),
+    [],
+  );
   return {
     project: history.present,
     updateProject,
@@ -101,5 +121,9 @@ export function useHistory(initial: MMProject) {
     seal,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
+    /** Every kept step, oldest first, and where the map is now. */
+    past: history.past,
+    future: history.future,
+    jumpTo,
   };
 }

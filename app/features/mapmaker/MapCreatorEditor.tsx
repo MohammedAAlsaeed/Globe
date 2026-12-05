@@ -167,6 +167,7 @@ import {
 import { shapeReach } from "./shapes/render";
 import { createLayer, pushRecent, resolutionBadge } from "./domain";
 import { useHistory } from "./hooks/useHistory";
+import { HistoryPanel } from "./components/HistoryPanel";
 import {
   MenuHint,
   MenuRow,
@@ -570,8 +571,18 @@ export function MapCreatorEditor({
   );
   /** The preview that follows the pointer while placing stamps. */
   const stampGhostRef = useRef<Konva.Group>(null);
-  const { project, updateProject, undo, redo, seal, canUndo, canRedo } =
-    useHistory(migratedInitial);
+  const {
+    project,
+    updateProject,
+    undo,
+    redo,
+    seal,
+    canUndo,
+    canRedo,
+    past: historyPast,
+    future: historyFuture,
+    jumpTo: jumpToStep,
+  } = useHistory(migratedInitial);
   /** Every change goes through here: texts attached to a stamp follow it.
    * `coalesce` merges changes with the same key into one undo step. */
   const setProject = useCallback(
@@ -597,7 +608,9 @@ export function MapCreatorEditor({
   );
   const [tool, setTool] = useState<Tool>("select");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [panelTab, setPanelTab] = useState<"objects" | "layers">("layers");
+  const [panelTab, setPanelTab] = useState<"objects" | "layers" | "history">(
+    "layers",
+  );
   const [objectSearch, setObjectSearch] = useState("");
   const [shortcutsVisible, setShortcutsVisible] = useState(true);
   /** The cloud map this project is saved as (unset: this device only). */
@@ -8162,8 +8175,22 @@ export function MapCreatorEditor({
                   <Glyph name="layers" size={15} />
                   {t("mmPanelLayers")}
                 </button>
+                <button
+                  className={panelTab === "history" ? "active" : ""}
+                  onClick={() => setPanelTab("history")}
+                >
+                  <Glyph name="history" size={15} />
+                  {t("hsTab")}
+                </button>
               </div>
-              {panelTab === "objects" ? (
+              {panelTab === "history" ? (
+                <HistoryPanel
+                  past={historyPast}
+                  present={project}
+                  future={historyFuture}
+                  onJump={jumpToStep}
+                />
+              ) : panelTab === "objects" ? (
                 <div className="mm-objects-tab">
                   <div className="mm-search-row">
                     <Glyph name="search" size={14} />
