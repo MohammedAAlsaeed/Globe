@@ -168,6 +168,7 @@ import { shapeReach } from "./shapes/render";
 import { createLayer, pushRecent, resolutionBadge } from "./domain";
 import { useHistory } from "./hooks/useHistory";
 import { HistoryPanel } from "./components/HistoryPanel";
+import { EditorTour, replayTour } from "./components/EditorTour";
 import {
   MenuHint,
   MenuRow,
@@ -6173,6 +6174,7 @@ export function MapCreatorEditor({
               </button>
             )}
             <button
+              data-tour="globe"
               className={`mm-back${globeView.panel ? " active" : ""}`}
               title={`${t("glTitle")} (${shortcutLabel("view.globe", keys)})`}
               aria-pressed={globeView.panel}
@@ -6211,6 +6213,7 @@ export function MapCreatorEditor({
             </button>
             <div className="mm-edit-menu-wrap" ref={editMenuRef}>
               <button
+                data-tour="help"
                 className="mm-back"
                 title={t("mmEditMenu")}
                 onClick={() => setShowEditMenu((v) => !v)}
@@ -6395,6 +6398,13 @@ export function MapCreatorEditor({
                     onClick={() => {
                       setControlsOpen(true);
                       setShowEditMenu(false);
+                    }}
+                  />
+                  <MenuRow
+                    label={t("trTake")}
+                    onClick={() => {
+                      setShowEditMenu(false);
+                      replayTour();
                     }}
                   />
                   <MenuHint label={t("mmZoom")} hint={t("mmZoomHint")} />
@@ -8035,6 +8045,7 @@ export function MapCreatorEditor({
                   </div>
                 </div>
               </div>
+              <EditorTour />
               {globeView.panel && (
                 <GlobePanel
                   capture={captureMapCanvas}

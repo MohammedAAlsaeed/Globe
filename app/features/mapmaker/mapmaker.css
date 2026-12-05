@@ -4020,3 +4020,101 @@ dialog.mm-ct-dialog {
   color: var(--mm-muted);
   opacity: 0.6;
 }
+
+/* First-run tour: one part of the editor lit up, a card beside it */
+.mm-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+}
+.mm-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.55);
+}
+.mm-tour-spot {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--mm-accent),
+    0 0 0 9999px rgba(8, 10, 16, 0.55);
+  transition:
+    left 0.25s ease,
+    top 0.25s ease,
+    width 0.25s ease,
+    height 0.25s ease;
+}
+.mm-tour-card {
+  position: absolute;
+  width: 300px;
+  pointer-events: auto;
+  background: var(--mm-panel, #1c1f26);
+  color: var(--mm-text);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  transition:
+    left 0.25s ease,
+    top 0.25s ease;
+}
+.mm-tour-card h2 {
+  margin: 4px 0 6px;
+  font-size: 15px;
+}
+.mm-tour-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--mm-muted);
+}
+.mm-tour-count {
+  font-size: 11px;
+  color: var(--mm-accent);
+}
+.mm-tour-dots {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0;
+}
+.mm-tour-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mm-border);
+}
+.mm-tour-dots span.on {
+  background: var(--mm-accent);
+}
+.mm-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mm-tour-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--mm-border);
+  background: transparent;
+  color: var(--mm-text);
+  font-size: 12px;
+}
+.mm-tour-actions .mm-tour-skip {
+  margin-inline-end: auto;
+  border-color: transparent;
+  color: var(--mm-muted);
+  padding-inline: 0;
+}
+.mm-tour-actions .mm-tour-next {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: #1a1408;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-tour-spot,
+  .mm-tour-card {
+    transition: none;
+  }
+}

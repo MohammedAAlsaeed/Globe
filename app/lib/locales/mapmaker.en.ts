@@ -48,6 +48,35 @@ export const mapmakerEn = {
   mmTplBlankNote: "Your own world, from nothing",
   mmTplEarth: "Planet Earth",
   mmTplEarthNote: "Real coasts, rivers and borders — all editable",
+  trStep: "{{n}} of {{of}}",
+  trSkip: "Skip the tour",
+  trClose: "Close",
+  trBack: "Back",
+  trNext: "Next",
+  trStart: "Show me around",
+  trDone: "Start drawing",
+  trTake: "Take the tour",
+  trWelcomeTitle: "Welcome to your map",
+  trWelcomeBody:
+    "A one-minute look round the editor: where the tools are, how layers and undo work, and how your map becomes a globe.",
+  trToolsTitle: "Tools",
+  trToolsBody:
+    "Select, then draw land, paint, place stamps, draw lines and shapes, and write names. The number keys 1–7 switch between them.",
+  trCanvasTitle: "The canvas",
+  trCanvasBody:
+    "Draw here. Scroll or pinch to zoom, hold Space and drag to move around, and press F to fit the whole map.",
+  trPanelsTitle: "Objects, layers and history",
+  trPanelsBody:
+    "Everything you draw is an object in a layer: find, hide or lock them here. History lists every step: click one to go back to it.",
+  trGlobeTitle: "See it as a globe",
+  trGlobeBody:
+    "A live 3D preview, with the cut lines and polar zones shown on your map, so no important name lands where the paper is cut.",
+  trPrintTitle: "Print",
+  trPrintBody:
+    "When it's ready, print it flat or as gores to cut out and glue onto a ball.",
+  trHelpTitle: "Shortcuts and help",
+  trHelpBody:
+    "Every command and its keys are in this menu, with “Take the tour” to see this again.",
   hsTab: "History",
   hsHint:
     "Every step you can undo. Click one to go back to it; the steps after it stay until you change something.",
