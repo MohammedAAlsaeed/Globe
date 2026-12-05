@@ -167,6 +167,8 @@ import {
 import { shapeReach } from "./shapes/render";
 import { createLayer, pushRecent, resolutionBadge } from "./domain";
 import { useHistory } from "./hooks/useHistory";
+import { useWindowKeys } from "./hooks/useWindowKeys";
+import { useStoredState } from "./hooks/useStoredState";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { EditorTour, replayTour } from "./components/EditorTour";
 import {
@@ -182,19 +184,7 @@ import { useCloudSync } from "./cloud/useCloudSync";
 import { CloudStatusBar, ConflictDialog } from "./cloud/CloudControls";
 import { RevisionsDialog } from "./cloud/RevisionsDialog";
 import { GlobeGuides, GlobePing } from "./globe/GlobeGuides";
-import type { GlobeTextIssue } from "./globe/GlobePanel";
-import {
-  boxIssues,
-  globeOf,
-  offsetAvoiding,
-  placement,
-  polarZones,
-  seams,
-  type Box as GlobeBox,
-  type GlobeIssue,
-  type MMGlobe,
-} from "./globe/guides";
-import { loadGlobeView, saveGlobeView, type GlobeView } from "./globe/view";
+import { useGlobePreview } from "./globe/useGlobePreview";
 
 // The live globe (Three.js) loads only when its panel is first opened.
 const GlobePanel = dynamic(() => import("./globe/GlobePanel"), {
@@ -631,7 +621,10 @@ export function MapCreatorEditor({
   const [controlsOpen, setControlsOpen] = useState(false);
 
   const [recentColors, setRecentColors] = useState<string[]>([]),
-    [stampTool, setStampTool] = useState<StampToolState>(loadStampState),
+    [stampTool, setStampTool] = useStoredState<StampToolState>(
+      loadStampState,
+      saveStampState,
+    ),
     /** Multiple placement in progress: the stamps dropped so far. */
     [scatterDraft, setScatterDraft] = useState<MMStamp[] | null>(null),
     [stampUpload, setStampUpload] = useState<{
@@ -644,7 +637,10 @@ export function MapCreatorEditor({
     [stampDraw, setStampDraw] = useState(1);
   // ---- Text Tool state ----
   /** The look the next text gets; remembered per browser. */
-  const [textTool, setTextTool] = useState<TextToolState>(loadTextTool),
+  const [textTool, setTextTool] = useStoredState<TextToolState>(
+      loadTextTool,
+      saveTextTool,
+    ),
     /** Typing on the map: the text (null until its first letter makes it) and where. */
     [textEdit, setTextEdit] = useState<{
       id: string | null;
@@ -668,7 +664,10 @@ export function MapCreatorEditor({
     } | null>(null);
   // ---- Shape Tool state ----
   /** The Shape tool's mode, settings and the look new shapes get; per browser. */
-  const [shapeTool, setShapeTool] = useState<ShapeToolState>(loadShapeTool),
+  const [shapeTool, setShapeTool] = useStoredState<ShapeToolState>(
+      loadShapeTool,
+      saveShapeTool,
+    ),
     /** A rectangle / ellipse / polygon / free shape preview is mounted. */
     [shapeDrafting, setShapeDrafting] = useState(false),
     /** Edit Nodes on a shape: which shape, which of its paths, which nodes. */
@@ -684,15 +683,25 @@ export function MapCreatorEditor({
     } | null>(null);
   // ---- Brush Tool 2.0 state ----
   /** Everything the Brush panel edits; remembered per browser. */
-  const [brushState, setBrushState] = useState<BrushState>(loadBrushState),
-    [favorites, setFavorites] = useState<FavoriteBrush[]>(loadFavorites),
+  const [brushState, setBrushState] = useStoredState<BrushState>(
+      loadBrushState,
+      saveBrushState,
+    ),
+    [favorites, setFavorites] = useStoredState<FavoriteBrush[]>(
+      loadFavorites,
+      saveFavorites,
+      0,
+    ),
     /** True while a paint gesture's live preview node is mounted. */
     [paintPreview, setPaintPreview] = useState(false),
     /** Polygon sub-tool: vertices placed so far (click-by-click). */
     [polyDraft, setPolyDraft] = useState<PaintPoint[] | null>(null),
     [showLayerMenu, setShowLayerMenu] = useState(false);
   /** Everything the Land panel edits; remembered per browser. */
-  const [landTool, setLandTool] = useState<LandToolState>(loadLandTool);
+  const [landTool, setLandTool] = useStoredState<LandToolState>(
+    loadLandTool,
+    saveLandTool,
+  );
   // ---- Line Tool state ----
   /** The Line tool's mode, settings and the look new lines get; per browser. */
   // "Save as image" and the plan's export limit (guests: the free plan's).
@@ -700,35 +709,13 @@ export function MapCreatorEditor({
     [exportLimit, setExportLimit] = useState<number | null>(null);
   // The cloud map's history (cloud/RevisionsDialog).
   const [revisionsOpen, setRevisionsOpen] = useState(false);
-  // The globe: guides over the map and the live 3D panel (./globe).
-  const [globeView, setGlobeViewState] = useState<GlobeView>(loadGlobeView);
-  const setGlobeView = useCallback(
-    (patch: Partial<GlobeView> | ((v: GlobeView) => Partial<GlobeView>)) => {
-      setGlobeViewState((v) => {
-        const next = {
-          ...v,
-          ...(typeof patch === "function" ? patch(v) : patch),
-        };
-        saveGlobeView(next);
-        return next;
-      });
-    },
-    [],
-  );
-  /** Texts printing as a globe would split or squeeze (measured on the stage). */
-  const [globeIssues, setGlobeIssues] = useState<
-    (GlobeTextIssue & { box: GlobeBox })[]
-  >([]);
-  /** A place on the map just picked on the globe, marked for a moment. */
-  const [globePing, setGlobePing] = useState<{
-    x: number;
-    y: number;
-    at: number;
-  } | null>(null);
   const exportMaxPx = user?.plan.max_export_px ?? GUEST_LIMITS.max_export_px;
   // The keyboard shortcuts in force (defaults, or the person's own).
   const keys = useShortcuts();
-  const [lineTool, setLineTool] = useState<LineToolState>(loadLineTool),
+  const [lineTool, setLineTool] = useStoredState<LineToolState>(
+      loadLineTool,
+      saveLineTool,
+    ),
     /** Pen: nodes placed so far (null when no line is being drawn). */
     [penDraft, setPenDraft] = useState<LineNode[] | null>(null),
     /** Free Draw / Pen preview mounted. */
@@ -1153,92 +1140,18 @@ export function MapCreatorEditor({
     tileH = H / project.tileRows;
 
   // ---- The globe (./globe): where the map's gores are cut, and checks ----
-  const globe = globeOf(project),
-    globePlace = useMemo(
-      () => placement(project.width, project.height, globe.fit),
-      [project.width, project.height, globe.fit],
-    ),
-    globeActive = globeView.guides || globeView.panel;
-  /** Changes the map's globe settings (an undoable edit, saved with the map). */
-  const setGlobe = useCallback(
-    (patch: Partial<MMGlobe>, coalesce?: string) =>
-      setProject(
-        (p) => ({
-          ...p,
-          globe: { ...globeOf(p), ...patch },
-          updatedAt: Date.now(),
-        }),
-        coalesce,
-      ),
-    [setProject],
-  );
-  // Each text's outline, against the cut lines and the polar zones: measured
-  // from the drawn texts a moment after the map changes (only while the
-  // globe is shown).
-  useEffect(() => {
-    if (!globeActive) return;
-    const timer = setTimeout(() => {
-      const stage = stageRef.current;
-      if (!stage || W <= 0 || H <= 0) return;
-      const cuts = seams(globePlace, globe),
-        zones = polarZones(globePlace),
-        found: (GlobeTextIssue & { box: GlobeBox })[] = [];
-      for (const layer of project.layers) {
-        if (!layer.visible) continue;
-        for (const o of layer.objects) {
-          if (o.kind !== "text" || o.hidden || !o.text.trim()) continue;
-          const node = findNode(stage, o.id);
-          if (!node) continue;
-          const r = node.getClientRect({ relativeTo: stage }),
-            box: GlobeBox = {
-              x0: r.x / W,
-              y0: r.y / H,
-              x1: (r.x + r.width) / W,
-              y1: (r.y + r.height) / H,
-            };
-          // Wholly off the map: not printed.
-          if (box.x1 <= 0 || box.x0 >= 1 || box.y1 <= 0 || box.y0 >= 1)
-            continue;
-          const kinds: GlobeIssue[] = boxIssues(box, cuts, zones);
-          if (kinds.length)
-            found.push({
-              id: o.id,
-              label: (o.name || o.text).replace(/\s+/g, " ").slice(0, 40),
-              kinds,
-              box,
-            });
-        }
-      }
-      // Split texts first: they matter most.
-      found.sort(
-        (a, b) => +b.kinds.includes("seam") - +a.kinds.includes("seam"),
-      );
-      setGlobeIssues(found);
-    }, 250);
-    return () => clearTimeout(timer);
-    // `globe` is read through its fields.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    globeActive,
-    project.layers,
-    W,
-    H,
-    globePlace,
-    globe.gores,
-    globe.offset,
-  ]);
-  /** An offset that frees every split text, when one exists. */
-  const globeSuggestedOffset = useMemo(() => {
-    const split = globeIssues.filter((i) => i.kinds.includes("seam"));
-    if (!split.length) return null;
-    const offset = offsetAvoiding(
-      split.map((i) => i.box),
-      globePlace,
-      globe,
-    );
-    return offset === null || offset === globe.offset ? null : offset;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [globeIssues, globePlace, globe.gores, globe.offset]);
+  const {
+    view: globeView,
+    setView: setGlobeView,
+    issues: globeIssues,
+    ping: globePing,
+    setPing: setGlobePing,
+    globe,
+    place: globePlace,
+    active: globeActive,
+    setGlobe,
+    suggestedOffset: globeSuggestedOffset,
+  } = useGlobePreview({ project, setProject, stageRef, W, H });
 
   useLayoutEffect(() => {
     viewRef.current = { w: W, h: H };
@@ -1295,33 +1208,6 @@ export function MapCreatorEditor({
     textEdit,
   ]);
 
-  // The Stamp tool's settings persist per browser too.
-  useEffect(() => {
-    const timer = setTimeout(() => saveStampState(stampTool), 400);
-    return () => clearTimeout(timer);
-  }, [stampTool]);
-  // Brush settings and favorites persist per browser (debounced while sliding).
-  useEffect(() => {
-    const timer = setTimeout(() => saveBrushState(brushState), 400);
-    return () => clearTimeout(timer);
-  }, [brushState]);
-  useEffect(() => saveFavorites(favorites), [favorites]);
-  useEffect(() => {
-    const timer = setTimeout(() => saveLandTool(landTool), 400);
-    return () => clearTimeout(timer);
-  }, [landTool]);
-  useEffect(() => {
-    const timer = setTimeout(() => saveLineTool(lineTool), 400);
-    return () => clearTimeout(timer);
-  }, [lineTool]);
-  useEffect(() => {
-    const timer = setTimeout(() => saveTextTool(textTool), 400);
-    return () => clearTimeout(timer);
-  }, [textTool]);
-  useEffect(() => {
-    const timer = setTimeout(() => saveShapeTool(shapeTool), 400);
-    return () => clearTimeout(timer);
-  }, [shapeTool]);
   // Shift snaps rotation to 15° steps while turning with the handle.
   useEffect(() => {
     const down = (e: KeyboardEvent) => e.key === "Shift" && setShiftDown(true),
@@ -1439,8 +1325,9 @@ export function MapCreatorEditor({
     return () => document.removeEventListener("pointerdown", onDocPointerDown);
   }, [contextMenu]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  // ---- Keyboard shortcuts (./shortcuts) ----
+  useWindowKeys({
+    keydown: (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null,
         tag = target?.tagName;
       if (
@@ -1858,45 +1745,13 @@ export function MapCreatorEditor({
         e.preventDefault();
         commitPolygon();
       }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
+    },
+    keyup: (e: KeyboardEvent) => {
       if (e.code === "Space") setSpaceHeld(false);
-    };
+    },
     // Switching windows while Space is down never leaves it "held".
-    const onBlur = () => setSpaceHeld(false);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    tool,
-    selectedIds,
-    selectedObjs,
-    undo,
-    redo,
-    spaceHeld,
-    polyDraft,
-    project.width,
-    project.height,
-    stampTool,
-    lineTool,
-    penDraft,
-    nodeEdit,
-    keys,
-    active,
-    controlsOpen,
-    stampCatalog,
-    ctl,
-    fitScale,
-    shapeTool,
-    shapeEditState,
-    doorEdit,
-  ]);
+    blur: () => setSpaceHeld(false),
+  });
 
   // ---- Shared small helpers (used by keyboard shortcuts, the Edit menu and
   // the toolbars, so all three stay in sync with one implementation) ----
