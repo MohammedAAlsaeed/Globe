@@ -168,6 +168,8 @@ import { shapeReach } from "./shapes/render";
 import { createLayer, pushRecent, resolutionBadge } from "./domain";
 import { useHistory } from "./hooks/useHistory";
 import { useWindowKeys } from "./hooks/useWindowKeys";
+import { handleEditorKey } from "./editorKeys";
+import { PANEL_TOOLS, TOOLS, type Tool } from "./tools";
 import { useStoredState } from "./hooks/useStoredState";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { EditorTour, replayTour } from "./components/EditorTour";
@@ -210,7 +212,6 @@ import {
   type TextExportMode,
 } from "./export/vectorExport";
 import {
-  pressed,
   shortcutLabel,
   shortcutLabels,
   useShortcuts,
@@ -338,16 +339,6 @@ import {
   type StampToolState,
 } from "./stamps/state";
 
-type Tool = "select" | "brush" | "land" | "stamp" | "line" | "shape" | "text";
-/** Tools that open an options panel beside the rail. */
-const PANEL_TOOLS: readonly Tool[] = [
-  "brush",
-  "land",
-  "stamp",
-  "line",
-  "shape",
-  "text",
-];
 /** Below this width the side panels become drawers over the canvas (see
  * mapmaker.css, "Narrow screens"). Keep the two in step. */
 const NARROW_QUERY = "(max-width: 900px)";
@@ -355,15 +346,6 @@ const isNarrow = () =>
   typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches;
 /** A drawer open on a narrow screen: the tool's options, or the side panel. */
 type NarrowPane = "tool" | "side" | null;
-const TOOLS: { key: Tool; labelKey: string }[] = [
-  { key: "select", labelKey: "mmToolSelect" },
-  { key: "brush", labelKey: "mmToolBrush" },
-  { key: "land", labelKey: "mmToolLand" },
-  { key: "stamp", labelKey: "mmToolStamp" },
-  { key: "line", labelKey: "mmToolLine" },
-  { key: "shape", labelKey: "mmToolShape" },
-  { key: "text", labelKey: "mmToolText" },
-];
 const HINT_KEY: Record<Tool, string> = {
   select: "mmShortcutHintSelect",
   brush: "mmShortcutHintBrush",
@@ -1345,423 +1327,79 @@ export function MapCreatorEditor({
   // ---- Keyboard shortcuts (./shortcuts) ----
   useWindowKeys({
     keydown: (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null,
-        tag = target?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target?.isContentEditable
-      )
-        return;
-      // The controls dialog takes the keyboard (it records new shortcuts).
-      if (controlsOpen) return;
-      // So do the Texture and Stamp catalogs while open.
-      if (target?.closest?.(".mm-txc") || stampCatalog) return;
-      // Every key below comes from the shortcut table (./shortcuts), so the
-      // texts that name keys, and custom shortcuts later on, always agree.
-      const is = (id: ShortcutId) => pressed(e, id, keys);
-      if (is("view.pan") && ctl.spacePan) {
-        e.preventDefault();
-        if (!spaceHeld) setSpaceHeld(true);
-        return;
-      }
-      // ---- The view ----
-      if (is("help.controls")) {
-        e.preventDefault();
-        setControlsOpen(true);
-        return;
-      }
-      if (is("view.zoomIn") || is("view.zoomOut")) {
-        e.preventDefault();
-        nav.zoomAt(is("view.zoomIn") ? 1.25 : 1 / 1.25, null, {
-          smooth: ctl.smoothZoom && !prefersReducedMotion(),
-        });
-        return;
-      }
-      if (is("view.fit")) {
-        e.preventDefault();
-        nav.fit();
-        return;
-      }
-      if (is("view.actual")) {
-        e.preventDefault();
-        nav.zoomTo(1 / fitScale);
-        return;
-      }
-      if (is("view.hand")) {
-        e.preventDefault();
-        setHandMode((h) => !h);
-        return;
-      }
-      if (is("view.grid")) {
-        e.preventDefault();
-        setProject((p) => ({ ...p, snapToGrid: !p.snapToGrid }));
-        return;
-      }
-      if (is("view.globeGuides")) {
-        e.preventDefault();
-        setGlobeView((v) => ({ guides: !v.guides }));
-        return;
-      }
-      if (is("view.globe")) {
-        e.preventDefault();
-        setGlobeView((v) => ({ panel: !v.panel }));
-        return;
-      }
-      if (is("edit.undo")) {
-        e.preventDefault();
-        undo();
-        return;
-      }
-      if (is("edit.redo")) {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      if (is("file.save")) {
-        e.preventDefault();
-        sync.saveNow();
-        return;
-      }
-      if (is("edit.copy") && selectedObjs.length) {
-        e.preventDefault();
-        copySelection();
-        return;
-      }
-      if (is("edit.group") && selectedIds.length) {
-        e.preventDefault();
-        groupSelection();
-        return;
-      }
-      if (is("edit.ungroup") && selectedIds.length) {
-        e.preventDefault();
-        ungroupSelection();
-        return;
-      }
-      if (is("edit.paste") && (clipboardRef.current || storedClipboard())) {
-        e.preventDefault();
-        pasteClipboard();
-        return;
-      }
-      if (is("arrange.front") && selectedIds.length) {
-        e.preventDefault();
-        reorderObjects(selectedIds, "front");
-        return;
-      }
-      if (is("arrange.back") && selectedIds.length) {
-        e.preventDefault();
-        reorderObjects(selectedIds, "back");
-        return;
-      }
-      // ---- Line Tool: Pen and Edit Nodes keys come before object deletion ----
-      if (penDraft && is("line.removeLast")) {
-        e.preventDefault();
-        if (penDraft.length <= 1) cancelDrafts();
-        else setPenDraft(penDraft.slice(0, -1));
-        return;
-      }
-      if (penDraft && is("line.finish")) {
-        e.preventDefault();
-        finishPen(false);
-        return;
-      }
-      if (nodeEdit && nodeEdit.sel.length && is("line.removeLast")) {
-        e.preventDefault();
-        removeEditedNodes();
-        return;
-      }
-      // ---- Shape Tool: nodes and doors come before object deletion ----
-      if (shapeEdit && shapeEdit.sel.length && is("line.removeLast")) {
-        e.preventDefault();
-        removeShapeNodes();
-        return;
-      }
-      if (doorShape && doorEdit?.portal && is("edit.delete")) {
-        e.preventDefault();
-        removeDoor();
-        return;
-      }
-      if (
-        tool === "shape" &&
-        shapeTool.draw !== "edit" &&
-        shapeTool.draw !== "doors" &&
-        selectedIds.length &&
-        is("edit.delete")
-      ) {
-        e.preventDefault();
-        removeObjects(selectedIds);
-        return;
-      }
-      if (tool === "select" && selectedIds.length && is("edit.delete")) {
-        e.preventDefault();
-        removeObjects(selectedIds);
-        return;
-      }
-      if (is("edit.duplicate") && selectedIds.length) {
-        e.preventDefault();
-        duplicateObjects(selectedIds);
-        return;
-      }
-      if (is("edit.cancel")) {
-        // A drag or a resize in progress goes back to where it started.
-        if (cancelGesture()) return;
-        cancelDrafts();
-        setNodeEdit(null);
-        setPathEdit(null);
-        setAttachPick(null);
-        setContextMenu(null);
-        // A picked door lets go first; then the shape's doors and nodes.
-        if (doorEdit?.portal) setDoorEdit({ ...doorEdit, portal: null });
-        else setDoorEdit(null);
-        setShapeEdit(null);
-        return;
-      }
-      if (is("edit.selectAll")) {
-        e.preventDefault();
-        if (active)
-          setSelectedIds(
-            active.objects
-              .filter(
-                (o) =>
-                  o.kind !== "paint" &&
-                  o.kind !== "land" &&
-                  !o.hidden &&
-                  !o.locked,
-              )
-              .map((o) => o.id),
-          );
-        return;
-      }
-      const nudge = is("edit.nudgeLeft")
-        ? [-1, 0]
-        : is("edit.nudgeRight")
-          ? [1, 0]
-          : is("edit.nudgeUp")
-            ? [0, -1]
-            : is("edit.nudgeDown")
-              ? [0, 1]
-              : null;
-      // Arrows with nothing selected move the view.
-      if (
-        nudge &&
-        !selectedIds.length &&
-        !penDraft &&
-        !nodeEdit &&
-        !shapeEdit
-      ) {
-        e.preventDefault();
-        const step = ctl.panStep * (e.shiftKey ? 4 : 1);
-        nav.panBy(nudge[0] * step, nudge[1] * step);
-        return;
-      }
-      if (
-        nudge &&
-        selectedIds.length &&
-        (tool === "select" ||
-          tool === "text" ||
-          tool === "stamp" ||
-          tool === "line" ||
-          tool === "shape")
-      ) {
-        e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
-        nudgeSelection(
-          (nudge[0] * step) / project.width,
-          (nudge[1] * step) / project.height,
-        );
-        return;
-      }
-      if (
-        is("text.edit") &&
-        selectedObj?.kind === "text" &&
-        (tool === "select" || tool === "text")
-      ) {
-        e.preventDefault();
-        editTextInline(selectedObj.id);
-        return;
-      }
-      // ---- Stamp Catalog (F) and the stamp's variants ----
-      if (tool === "stamp" && is("stamp.catalog")) {
-        e.preventDefault();
-        setStampCatalog("pick");
-        return;
-      }
-      if (
-        tool === "stamp" &&
-        (is("stamp.nextVariant") || is("stamp.prevVariant"))
-      ) {
-        const n = stampSet(stampTool.set)?.assets.length ?? 1;
-        if (n > 1) {
-          e.preventDefault();
-          const step = is("stamp.nextVariant") ? 1 : -1;
-          setStampTool((st) => ({
-            ...st,
-            randomVariant: false,
-            variant: ((st.randomVariant ? -step : st.variant) + step + n) % n,
-          }));
-          return;
-        }
-      }
-      // ---- Stamp size & direction (Alt: fine steps) ----
-      if (stampStepsActive()) {
-        const fine = e.altKey;
-        if (is("stamp.bigger") || is("stamp.smaller")) {
-          e.preventDefault();
-          scaleStamps(
-            is("stamp.bigger") ? (fine ? 1.01 : 1.1) : 1 / (fine ? 1.01 : 1.1),
-          );
-          return;
-        }
-        if (is("stamp.turnLeft") || is("stamp.turnRight")) {
-          e.preventDefault();
-          turnStamps(
-            (is("stamp.turnRight") ? 1 : -1) * (fine ? 1 : ctl.rotateStep),
-          );
-          return;
-        }
-      }
-      // ---- Tools ----
-      const toolHit = TOOLS.find((tl) => is(`tool.${tl.key}` as ShortcutId));
-      if (toolHit) {
-        e.preventDefault();
-        selectTool(toolHit.key);
-        return;
-      }
-      // ---- Line Tool ----
-      if (
-        is("line.editNodes") &&
-        selectedObj?.kind === "text" &&
-        selectedObj.curveMode === "path" &&
-        (tool === "select" || tool === "text")
-      ) {
-        e.preventDefault();
-        setPathEdit((cur) =>
-          cur?.id === selectedObj.id ? null : { id: selectedObj.id, sel: [] },
-        );
-        return;
-      }
-      if (
-        is("line.editNodes") &&
-        selectedLines.length === 1 &&
-        (tool === "select" || tool === "line")
-      ) {
-        e.preventDefault();
-        toggleNodeEdit(selectedLines[0].id);
-        return;
-      }
-      // ---- Shape Tool ----
-      if (
-        is("line.editNodes") &&
-        selectedShapes.length === 1 &&
-        selectedObjs.length === 1 &&
-        (tool === "select" || tool === "shape")
-      ) {
-        e.preventDefault();
-        if (tool === "shape")
-          changeShapeTool({
-            ...shapeTool,
-            draw: shapeTool.draw === "edit" ? "rect" : "edit",
-          });
-        else toggleShapeEdit(selectedShapes[0]);
-        return;
-      }
-      if (tool === "shape") {
-        const mode = is("shape.rect")
-          ? "rect"
-          : is("shape.ellipse")
-            ? "ellipse"
-            : is("shape.polygon")
-              ? "polygon"
-              : is("shape.pen")
-                ? "pen"
-                : is("shape.free")
-                  ? "free"
-                  : is("shape.doors")
-                    ? "doors"
-                    : is("line.editNodes")
-                      ? "edit"
-                      : null;
-        if (mode) {
-          e.preventDefault();
-          changeShapeTool({
-            ...shapeTool,
-            draw: mode,
-            // Polygon again: polygon ⇄ star.
-            ...(mode === "polygon" && shapeTool.draw === "polygon"
-              ? { star: !shapeTool.star }
-              : {}),
-          });
-          return;
-        }
-        if (is("shape.combine")) {
-          e.preventDefault();
-          const order = SHAPE_COMBINES,
-            at = order.indexOf(shapeTool.combine);
-          changeShapeTool({
-            ...shapeTool,
-            combine:
-              order[(at + (e.shiftKey ? order.length - 1 : 1)) % order.length],
-          });
-          return;
-        }
-      }
-      if (
-        (tool === "shape" || selectedShapes.length > 0) &&
-        (is("shape.wider") || is("shape.thinner"))
-      ) {
-        e.preventDefault();
-        const k = e.altKey ? 1.02 : e.shiftKey ? 1.5 : 1.15;
-        scaleShapeStroke(is("shape.wider") ? k : 1 / k);
-        return;
-      }
-      if (
-        tool === "line" &&
-        (is("line.free") || is("line.pen") || is("line.editNodes"))
-      ) {
-        e.preventDefault();
-        changeLineTool({
-          ...lineTool,
-          draw: is("line.free") ? "free" : is("line.pen") ? "pen" : "edit",
-        });
-        return;
-      }
-      if (
-        (tool === "line" || selectedLines.length > 0) &&
-        (is("line.wider") || is("line.thinner"))
-      ) {
-        e.preventDefault();
-        const k = e.altKey ? 1.02 : e.shiftKey ? 1.5 : 1.15;
-        scaleLineWidth(is("line.wider") ? k : 1 / k);
-        return;
-      }
-      // ---- Brush and Land ----
-      if (tool !== "brush" && tool !== "land") return;
-      if (is("paint.erase")) {
-        e.preventDefault();
-        if (tool === "land") setLandTool((st) => ({ ...st, erase: !st.erase }));
-        else setBrushState((st) => ({ ...st, erase: !st.erase }));
-      } else if (is("paint.bigger") || is("paint.smaller")) {
-        e.preventDefault();
-        const k = is("paint.bigger") ? 1.12 : 1 / 1.12;
-        if (tool === "land")
-          setLandTool((st) => ({
-            ...st,
-            size: clamp(st.size * k, 2 / project.width, 0.3),
-          }));
-        else
-          setBrushState((st) => ({
-            ...st,
-            presetId: null,
-            brush: {
-              ...st.brush,
-              size: clamp(st.brush.size * k, 1 / project.width, 0.25),
-            },
-          }));
-      } else if (is("paint.finishShape") && polyDraft) {
-        e.preventDefault();
-        commitPolygon();
-      }
+      handleEditorKey(e, {
+        active,
+        cancelDrafts,
+        cancelGesture,
+        changeLineTool,
+        changeShapeTool,
+        commitPolygon,
+        controlsOpen,
+        copySelection,
+        ctl,
+        doorEdit,
+        doorShape,
+        duplicateObjects,
+        editTextInline,
+        finishPen,
+        fitScale,
+        groupSelection,
+        keys,
+        lineTool,
+        nav,
+        nodeEdit,
+        nudgeSelection,
+        pasteClipboard,
+        penDraft,
+        polyDraft,
+        project,
+        redo,
+        removeDoor,
+        removeEditedNodes,
+        removeObjects,
+        removeShapeNodes,
+        reorderObjects,
+        scaleLineWidth,
+        scaleShapeStroke,
+        scaleStamps,
+        selectTool,
+        selectedIds,
+        selectedLines,
+        selectedObj,
+        selectedObjs,
+        selectedShapes,
+        setAttachPick,
+        setBrushState,
+        setContextMenu,
+        setControlsOpen,
+        setDoorEdit,
+        setGlobeView,
+        setHandMode,
+        setLandTool,
+        setNodeEdit,
+        setPathEdit,
+        setPenDraft,
+        setProject,
+        setSelectedIds,
+        setShapeEdit,
+        setSpaceHeld,
+        setStampCatalog,
+        setStampTool,
+        shapeEdit,
+        shapeTool,
+        spaceHeld,
+        stampCatalog,
+        stampStepsActive,
+        stampTool,
+        sync,
+        toggleNodeEdit,
+        toggleShapeEdit,
+        tool,
+        turnStamps,
+        undo,
+        ungroupSelection,
+        canPaste: () => !!(clipboardRef.current || storedClipboard()),
+      });
     },
     keyup: (e: KeyboardEvent) => {
       if (e.code === "Space") setSpaceHeld(false);
