@@ -205,3 +205,24 @@ test("on a phone the panels are drawers and the map keeps the width", async ({
   await side.press("Enter");
   await expect(panels).toBeHidden();
 });
+
+test("save as image: PNG and SVG of a template map", async ({ page }) => {
+  await newMap(page, "E2E export", /Earth/);
+  for (const [format, ext] of [
+    ["PNG", "png"],
+    ["SVG", "svg"],
+  ]) {
+    await page.getByTitle("Save as image").click();
+    const dialog = page.locator("dialog.mm-export-dialog");
+    await dialog.getByRole("radio", { name: new RegExp(`^${format}`) }).click();
+    const download = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: `Save ${format}` }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(new RegExp(`\\.${ext}$`));
+    const path = await file.path();
+    const { size } = await import("node:fs").then((fs) => fs.statSync(path));
+    // A whole map, not an empty canvas.
+    expect(size).toBeGreaterThan(20_000);
+    await expect(dialog).toBeHidden();
+  }
+});
