@@ -240,6 +240,9 @@ export const mapmakerEn = {
   mmBackHome: "Back home",
   mmUntitledMap: "Untitled map",
   mmPrintAction: "Print this map",
+  mmPaneTool: "Tool options",
+  mmPanePanels: "Layers, objects and history",
+  mmPaneClose: "Close the panel",
   mmPrintReady: "Your map is ready in the print studio.",
 
   // ---- Brush Tool 2.0 ----

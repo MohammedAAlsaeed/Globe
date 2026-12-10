@@ -4122,3 +4122,106 @@ dialog.mm-ct-dialog {
     transition: none;
   }
 }
+
+/* ===========================================================================
+   Narrow screens (phones, tablets held upright): at most 900px wide, the same
+   width as NARROW_QUERY in MapCreatorEditor. The tool options and the side
+   panel become drawers over the map, opened from the bottom of the tool rail,
+   so the map keeps the whole width.
+   =========================================================================== */
+.mm-rail-panes,
+.mm-pane-scrim {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* App bar: one row that fits; the title gives up its width first. */
+  .mm-appbar {
+    gap: 2px;
+    padding: 6px 8px;
+  }
+  .mm-appbar > * {
+    flex-shrink: 0;
+  }
+  .mm-appbar .mm-title-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 0;
+  }
+  .mm-appbar-spacer {
+    display: none;
+  }
+  /* Print keeps its icon; its label stays as the button's name. */
+  .mm-appbar .mm-print-btn {
+    padding: 8px 10px;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .mm-tool-rail {
+    position: relative;
+    z-index: 26;
+  }
+  .mm-rail-panes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--mm-border);
+  }
+  .mm-rail-btn.open {
+    background: var(--mm-panel-2);
+    color: var(--mm-accent);
+  }
+  .mm-rail-btn:disabled {
+    opacity: 0.35;
+  }
+
+  .mm-brush-panel,
+  .mm-right-panel {
+    display: none;
+  }
+  .mm-body.pane-tool .mm-brush-panel,
+  .mm-body.pane-side .mm-right-panel {
+    display: flex;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 25;
+    /* A strip of map stays in view: tapping it closes the drawer. */
+    width: min(320px, calc(100% - 54px - 56px));
+    max-height: none;
+    border-radius: 0;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+  }
+  .mm-body.pane-tool .mm-brush-panel {
+    inset-inline-start: 54px;
+  }
+  .mm-body.pane-side .mm-right-panel {
+    inset-inline-end: 0;
+  }
+  .mm-pane-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    padding: 0;
+    border: none;
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  /* Panels no longer sit beside the bars, so nothing makes room for them. */
+  .mm-top-toolbar.beside-floating,
+  .mm-editor-notice.beside-floating {
+    padding-inline-start: 16px;
+  }
+  .mm-status-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 4px 8px;
+  }
+  /* Keyboard hints are no use on a touch screen, and cost a third of it. */
+  .mm-shortcut-hint {
+    display: none;
+  }
+}

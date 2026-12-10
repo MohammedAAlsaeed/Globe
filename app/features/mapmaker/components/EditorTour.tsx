@@ -26,7 +26,11 @@ export const TOUR_STEPS = [
   { name: "Welcome", target: null },
   { name: "Tools", target: ".mm-tool-rail" },
   { name: "Canvas", target: ".mm-canvas-wrap" },
-  { name: "Panels", target: ".mm-right-panel" },
+  // On a narrow screen the panel is a drawer: its button in the rail stands in.
+  {
+    name: "Panels",
+    target: ".mm-right-panel, .mm-rail-panes button:last-child",
+  },
   { name: "Globe", target: '[data-tour="globe"]' },
   { name: "Print", target: ".mm-print-btn" },
   { name: "Help", target: '[data-tour="help"]' },
@@ -108,8 +112,12 @@ export function EditorTour() {
     if (!open) return;
     let frame = 0;
     const measure = () => {
-      const el = s.target ? document.querySelector(s.target) : null,
-        r = el?.getBoundingClientRect();
+      // The first match that is on screen (a target may list fallbacks).
+      const r = s.target
+        ? [...document.querySelectorAll(s.target)]
+            .map((el) => el.getBoundingClientRect())
+            .find((b) => b.width > 0)
+        : undefined;
       setBox(
         r && r.width > 0
           ? {

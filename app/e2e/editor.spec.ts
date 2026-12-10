@@ -163,3 +163,45 @@ test("the first-run tour shows once and can be replayed", async ({ page }) => {
   await page.getByRole("button", { name: "Take the tour" }).click();
   await expect(card).toBeVisible();
 });
+
+test("on a phone the panels are drawers and the map keeps the width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await newMap(page, "E2E phone");
+
+  // Every app-bar button is on screen, and the map is not squeezed.
+  const view = page.viewportSize()!;
+  for (const b of await page.locator(".mm-appbar > *").all()) {
+    const r = await b.boundingBox();
+    if (!r) continue; // not shown at this width
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(view.width);
+  }
+  const panels = page.locator(".mm-right-panel");
+  await expect(panels).toBeHidden();
+  const map = (await page.locator(".mm-canvas-wrap").boundingBox())!;
+  expect(map.width).toBeGreaterThan(view.width - 80);
+
+  // Picking a tool slides its options in; tapping the map closes them…
+  await tool(page, "Land").click();
+  const options = page.locator(".mm-brush-panel");
+  await expect(options).toBeVisible();
+  // (the strip of map left beside the drawer)
+  await page
+    .getByRole("button", { name: "Close the panel" })
+    .click({ position: { x: view.width - 20, y: 300 } });
+  await expect(options).toBeHidden();
+
+  // …and the map is free to draw on.
+  await drag(page, [0.3, 0.4], [0.6, 0.55]);
+  // (pressed, not clicked: the dev server's badge sits over that corner)
+  const side = page.getByRole("button", {
+    name: "Layers, objects and history",
+  });
+  await side.press("Enter");
+  await expect(panels).toBeVisible();
+  await expect(layerCount(page, "Land")).toHaveText("1");
+  await side.press("Enter");
+  await expect(panels).toBeHidden();
+});

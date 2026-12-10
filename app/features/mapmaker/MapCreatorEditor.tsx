@@ -339,6 +339,22 @@ import {
 } from "./stamps/state";
 
 type Tool = "select" | "brush" | "land" | "stamp" | "line" | "shape" | "text";
+/** Tools that open an options panel beside the rail. */
+const PANEL_TOOLS: readonly Tool[] = [
+  "brush",
+  "land",
+  "stamp",
+  "line",
+  "shape",
+  "text",
+];
+/** Below this width the side panels become drawers over the canvas (see
+ * mapmaker.css, "Narrow screens"). Keep the two in step. */
+const NARROW_QUERY = "(max-width: 900px)";
+const isNarrow = () =>
+  typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches;
+/** A drawer open on a narrow screen: the tool's options, or the side panel. */
+type NarrowPane = "tool" | "side" | null;
 const TOOLS: { key: Tool; labelKey: string }[] = [
   { key: "select", labelKey: "mmToolSelect" },
   { key: "brush", labelKey: "mmToolBrush" },
@@ -598,6 +614,7 @@ export function MapCreatorEditor({
     initial.layers[initial.layers.length - 1]?.id ?? "",
   );
   const [tool, setTool] = useState<Tool>("select");
+  const [narrowPane, setNarrowPane] = useState<NarrowPane>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [panelTab, setPanelTab] = useState<"objects" | "layers" | "history">(
     "layers",
@@ -1773,6 +1790,9 @@ export function MapCreatorEditor({
     if (next !== "text" && next !== "select") setPathEdit(null);
     setAttachPick(null);
     setTool(next);
+    // On a narrow screen the options slide in with the tool, and close by
+    // tapping the map, which is then free to draw on.
+    if (isNarrow()) setNarrowPane(PANEL_TOOLS.includes(next) ? "tool" : null);
     // The Land tool edits land layers: pick one if another layer is active.
     if (next === "land" && active?.role !== "land" && topLand)
       setActiveLayerId(topLand.id);
@@ -5986,6 +6006,19 @@ export function MapCreatorEditor({
     (lineEditing && tool !== "line") ||
     (shapeEditing && tool !== "shape") ||
     (textEditing && tool !== "text");
+  const hasToolPanel = PANEL_TOOLS.includes(tool) || floatingPanel;
+  /** The options bar is one row that scrolls sideways when crowded, with no
+   * scrollbar: a mouse wheel scrolls it, so nothing is out of reach. */
+  const scrollBarSideways = (e: React.WheelEvent<HTMLDivElement>) => {
+    const bar = e.currentTarget;
+    if (e.deltaX || !e.deltaY || bar.scrollWidth <= bar.clientWidth) return;
+    const rtl = getComputedStyle(bar).direction === "rtl";
+    bar.scrollBy({ left: rtl ? -e.deltaY : e.deltaY });
+  };
+  const pane: NarrowPane =
+    narrowPane === "tool" && !hasToolPanel ? null : narrowPane;
+  const toggleNarrowPane = (p: Exclude<NarrowPane, null>) =>
+    setNarrowPane((cur) => (cur === p ? null : p));
   const blendOp = (b?: string): GlobalCompositeOperation =>
     b && b !== "normal" ? (b as GlobalCompositeOperation) : "source-over";
 
@@ -6339,7 +6372,7 @@ export function MapCreatorEditor({
               {t("mmPrintAction")}
             </button>
           </header>
-          <div className="mm-body">
+          <div className={`mm-body ${pane ? `pane-${pane}` : ""}`}>
             <nav className="mm-tool-rail">
               {TOOLS.map((tl) => (
                 <button
@@ -6351,7 +6384,35 @@ export function MapCreatorEditor({
                   <Glyph name={tl.key} />
                 </button>
               ))}
+              <div className="mm-rail-panes">
+                <button
+                  className={`mm-rail-btn ${pane === "tool" ? "open" : ""}`}
+                  title={t("mmPaneTool")}
+                  aria-label={t("mmPaneTool")}
+                  aria-expanded={pane === "tool"}
+                  disabled={!hasToolPanel}
+                  onClick={() => toggleNarrowPane("tool")}
+                >
+                  <Glyph name="sliders" />
+                </button>
+                <button
+                  className={`mm-rail-btn ${pane === "side" ? "open" : ""}`}
+                  title={t("mmPanePanels")}
+                  aria-label={t("mmPanePanels")}
+                  aria-expanded={pane === "side"}
+                  onClick={() => toggleNarrowPane("side")}
+                >
+                  <Glyph name="layers" />
+                </button>
+              </div>
             </nav>
+            {pane && (
+              <button
+                className="mm-pane-scrim"
+                aria-label={t("mmPaneClose")}
+                onClick={() => setNarrowPane(null)}
+              />
+            )}
             {tool === "brush" && (
               <BrushPanel
                 state={brushState}
@@ -6690,6 +6751,7 @@ export function MapCreatorEditor({
             <div className="mm-canvas-column">
               <div
                 className={`mm-top-toolbar ${floatingPanel ? "beside-floating" : ""}`}
+                onWheel={scrollBarSideways}
               >
                 {tool === "select" && selectedObjs.length === 0 && (
                   <span className="mm-toolbar-note">{t("mmNoSelection")}</span>

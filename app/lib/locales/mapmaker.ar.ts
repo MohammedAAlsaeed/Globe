@@ -234,6 +234,9 @@ export const mapmakerAr: typeof mapmakerEn = {
   mmBackHome: "العودة للرئيسية",
   mmUntitledMap: "خريطة بلا عنوان",
   mmPrintAction: "اطبع هذه الخريطة",
+  mmPaneTool: "خيارات الأداة",
+  mmPanePanels: "الطبقات والعناصر والسجل",
+  mmPaneClose: "أغلق اللوحة",
   mmPrintReady: "خريطتك جاهزة الآن في استوديو الطباعة.",
 
   // ---- Brush Tool 2.0 ----
