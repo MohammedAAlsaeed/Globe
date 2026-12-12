@@ -3,19 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/brand-fonts.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/brand-fonts.mjs",
     "build": "next build",
     "start": "next start",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint",
     "test": "node --import tsx --test tests/*.test.mjs",
+    "pretypecheck": "node scripts/brand-fonts.mjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write app components features lib tests",
     "build:webpack": "next build --webpack",
     "fonts:catalog": "node --import tsx scripts/build-font-catalog.mjs",
     "templates:earth": "node scripts/build-earth-template.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "postinstall": "node scripts/brand-fonts.mjs",
+    "fonts:brand": "node scripts/brand-fonts.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",
