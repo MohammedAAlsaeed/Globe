@@ -52,3 +52,10 @@ next-env.d.ts
 # Playwright (npm run test:e2e)
 /test-results/
 /playwright-report/
+
+# thmanyah's font files: its licence forbids uploading or hosting them, so
+# they are never in the repository. scripts/brand-fonts.mjs fetches them at
+# build time from private storage (deploy/README.md, "The site's Arabic font").
+/assets/fonts/thmanyah/*.woff2
+# Written by scripts/brand-fonts.mjs: thmanyah, or the open fallback.
+/lib/brandFonts.ts

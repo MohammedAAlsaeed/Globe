@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 
@@ -12,21 +12,20 @@ const DIR = "assets/fonts/thmanyah";
 
 /** The files exactly as thmanyah publishes them (the licence forbids
  * changing them: no subsetting, no re-encoding). */
-const PUBLISHED = {
-  "thmanyahsans-Regular.woff2":
-    "5bb4fa412273ca31d5c7a165191568b099069cb74bf1fc1dfcdc6a3c2a97552e",
-  "thmanyahsans-Medium.woff2":
-    "490bf85c58c82b5989a557ed18cd6c6e5a7518b8a440032acf946b5cb7de2850",
-  "thmanyahsans-Bold.woff2":
-    "90f7c5b4c796e102eee70e20a9346fe680c8bfe38289932b5e94290d9f150fb7",
-  "thmanyahserifdisplay-Regular.woff2":
-    "214a70d9dabcfa18649086841c25ccc67ef6630179837834bcffd3a149131ca6",
-  "thmanyahserifdisplay-Bold.woff2":
-    "d36da84ee5423145415425bdd9c10dc27f57a66afec031bd7b78e662572846ce",
-};
+const PUBLISHED = JSON.parse(read(`${DIR}/checksums.json`));
 
-const source = read("lib/fonts.ts");
-/** Every `{ path, weight }` in lib/fonts.ts. */
+/** The files are not in the repository (scripts/brand-fonts.mjs fetches
+ * them at build time): the checks on the files themselves run only where
+ * they are, such as a developer's machine or a build that fetched them. */
+const PRESENT = Object.keys(PUBLISHED).every((f) =>
+  existsSync(join(root, DIR, f)),
+);
+const needsFiles = PRESENT
+  ? {}
+  : { skip: "thmanyah's files are not here (THMANYAH_FONTS_URL unset)" };
+
+const source = read("lib/fonts.thmanyah.ts");
+/** Every `{ path, weight }` in lib/fonts.thmanyah.ts. */
 const declared = [
   ...source.matchAll(/path:\s*"([^"]+)",\s*weight:\s*"(\d+)"/g),
 ].map(([, path, weight]) => ({
@@ -41,28 +40,51 @@ const walk = (dir) =>
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
 
-test("the font files are thmanyah's own, unchanged, and all used", () => {
-  const present = readdirSync(join(root, DIR)).filter((f) =>
-    f.endsWith(".woff2"),
-  );
-  assert.deepEqual(present.sort(), Object.keys(PUBLISHED).sort());
-  for (const [file, sha] of Object.entries(PUBLISHED)) {
-    const bytes = readFileSync(join(root, DIR, file));
-    assert.equal(
-      createHash("sha256").update(bytes).digest("hex"),
-      sha,
-      `${file} was changed`,
+test(
+  "the font files are thmanyah's own, unchanged, and all used",
+  needsFiles,
+  () => {
+    const present = readdirSync(join(root, DIR)).filter((f) =>
+      f.endsWith(".woff2"),
     );
-  }
+    assert.deepEqual(present.sort(), Object.keys(PUBLISHED).sort());
+    for (const [file, sha] of Object.entries(PUBLISHED)) {
+      const bytes = readFileSync(join(root, DIR, file));
+      assert.equal(
+        createHash("sha256").update(bytes).digest("hex"),
+        sha,
+        `${file} was changed`,
+      );
+    }
+    assert.deepEqual(
+      [...new Set(declared.map((d) => d.file))].sort(),
+      Object.keys(PUBLISHED).sort(),
+    );
+    // Its licence travels with it.
+    assert.ok(statSync(join(root, DIR, "LICENSE.pdf")).size > 0);
+  },
+);
+
+test("lib/fonts.thmanyah.ts declares every published file, and only those", () => {
   assert.deepEqual(
     [...new Set(declared.map((d) => d.file))].sort(),
     Object.keys(PUBLISHED).sort(),
   );
-  // Its licence travels with it.
-  assert.ok(statSync(join(root, DIR, "LICENSE.pdf")).size > 0);
 });
 
-test("each file is declared with its own weight and family", () => {
+test("the files stay out of the repository", () => {
+  const ignore = read(".gitignore");
+  assert.match(ignore, /^\/assets\/fonts\/thmanyah\/\*\.woff2$/m);
+  assert.match(ignore, /^\/lib\/brandFonts\.ts$/m);
+  // Fetched before every install, dev server and build.
+  const { scripts } = JSON.parse(read("package.json"));
+  for (const name of ["postinstall", "predev", "prebuild", "pretypecheck"])
+    assert.equal(scripts[name], "node scripts/brand-fonts.mjs", name);
+  // The site loads them only through the file the script writes.
+  assert.match(read("lib/fonts.ts"), /^import "\.\/brandFonts";$/m);
+});
+
+test("each file is declared with its own weight and family", needsFiles, () => {
   for (const { file, path, weight } of declared) {
     const font = fontkit.create(readFileSync(path));
     assert.equal(font["OS/2"].usWeightClass, weight, file);
@@ -93,12 +115,12 @@ test("it stays out of public/, the Text Tool and exports", () => {
       );
     }
   }
-  // Only lib/fonts.ts loads the files.
+  // Only lib/fonts.thmanyah.ts loads the files.
   for (const dir of ["app", "features", "lib", "components"]) {
     for (const p of walk(join(root, dir))) {
       if (
         !/\.(ts|tsx|css|mjs)$/.test(p) ||
-        p.replaceAll("\\", "/").endsWith("lib/fonts.ts")
+        p.replaceAll("\\", "/").endsWith("lib/fonts.thmanyah.ts")
       )
         continue;
       assert.ok(
@@ -118,7 +140,7 @@ test("Arabic pages use thmanyah throughout; English pages never load it", () => 
   const fonts = read("app/fonts.css");
   const base = fonts.match(/:root\s*{([^}]*)}/)[1];
   const ar = fonts.match(/html\[lang="ar"]\s*{([^}]*)}/)[1];
-  // The names lib/fonts.ts gives the families, then their fallbacks.
+  // The names lib/fonts.thmanyah.ts gives the families, then their fallbacks.
   const named = (family) =>
     new RegExp(`value: "${family}"`).test(source) ? family : null;
   assert.match(

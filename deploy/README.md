@@ -101,6 +101,31 @@ Every push to the branch then builds and publishes the site; a push to another b
 
 **Size:** the Workers free plan takes a server bundle of up to 3 MiB compressed (10 MiB on the paid plan); the build shows it (`gzip:` in the deploy output). The site is about 1.8 MiB today: most of its code runs in the browser and doesn't count.
 
+### The site's Arabic font (thmanyah)
+
+thmanyah's licence (`app/assets/fonts/thmanyah/LICENSE.pdf`) forbids uploading or hosting its font files anywhere, GitHub included, so they are not in the repository (`app/.gitignore`). `app/scripts/brand-fonts.mjs` runs before every install, dev server and build: when the files are missing and `THMANYAH_FONTS_URL` is set, it fetches them and checks each against `app/assets/fonts/thmanyah/checksums.json`. Without them the site still builds: Arabic pages use the open fonts named after thmanyah in `app/app/fonts.css` (IBM Plex Sans Arabic, Amiri). CI builds that way.
+
+**The private copy**, once per Cloudflare account:
+
+1. R2 → Create bucket `idrisi-fonts`. Leave public access off.
+2. Upload the five `.woff2` files from the official download (https://thmanyah.com), unchanged, at the bucket's top level.
+3. Bucket → Settings → Custom Domains → `fonts.idrisi.win`.
+4. Zero Trust → Access → Applications → Add a self-hosted application for `fonts.idrisi.win`, with a policy whose action is **Service Auth**. Then Access → Service credentials → Create a service token (`idrisi-builds`) and allow it in that policy. Without the token the address answers 403 to everyone.
+
+**The build's settings** (the Worker → Settings → Build → Variables and secrets, for each environment that should carry the font):
+
+| Name | Value |
+|---|---|
+| `THMANYAH_FONTS_URL` | `https://fonts.idrisi.win` |
+| `THMANYAH_FONTS_ACCESS_ID` | the service token's Client ID (secret) |
+| `THMANYAH_FONTS_ACCESS_SECRET` | the service token's Client Secret (secret) |
+
+When `THMANYAH_FONTS_URL` is set, a file that can't be fetched or doesn't match its checksum stops the build. A deploy meant to carry the font never goes out quietly without it. Another private store works too: any address that serves the files as `<url>/<file name>`, with either the Access headers above or a bearer token in `THMANYAH_FONTS_TOKEN`.
+
+**Locally**, copy the five files into `app/assets/fonts/thmanyah/` (Git ignores them), or set the same variables, then `npm run fonts:brand`.
+
+This keeps the files out of the repository. It does not settle whether serving them to visitors as a web font is allowed: ask thmanyah (ask@thmanyah.com) in writing.
+
 ### The API on Laravel Cloud
 
 The API (`api/`) runs on Laravel Cloud (plan Starter), region EU Central (Frankfurt). The develop copy is the application `idrisi-api`, environment `develop` (branch `develop`, pushes deploy it):
