@@ -19,7 +19,7 @@ export const mapmakerEn = {
 
   mmModalTitle: "Create a new map",
   mmModalSubtitle: "Choose a size now — you can always start a new one later.",
-  mmFieldMapName: "Map name",
+  mmFieldMapName: "Map name (optional)",
   mmMapNamePlaceholder: "e.g. The Sunless Coast",
   mmFieldResolution: "Editing resolution",
   mmResLow: "Low",
@@ -163,7 +163,6 @@ export const mapmakerEn = {
   mmEarthLoadFailed:
     "Couldn't load the Earth template. Check your connection and try again.",
   mmCreateCancel: "Cancel",
-  mmNameRequired: "Give your map a name to continue.",
 
   mmToolSelect: "Select",
   mmToolBrush: "Brush",
@@ -238,7 +237,7 @@ export const mapmakerEn = {
     "Click to place one stamp · drag to scatter (Auto, Multiple) · switch to Select to adjust",
 
   mmBackHome: "Back home",
-  mmUntitledMap: "Untitled map",
+  mmUntitledMap: "Untitled",
   mmPrintAction: "Print this map",
   mmPrintReady: "Your map is ready in the print studio.",
 

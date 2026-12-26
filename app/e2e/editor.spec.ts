@@ -163,3 +163,26 @@ test("the first-run tour shows once and can be replayed", async ({ page }) => {
   await page.getByRole("button", { name: "Take the tour" }).click();
   await expect(card).toBeVisible();
 });
+
+test("a map made without a name is untitled, and can be named later", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create a Map" }).first().click();
+  await page
+    .locator("dialog.mm-modal")
+    .getByRole("button", { name: "Create map" })
+    .click();
+  await page.waitForURL(/\/editor/);
+  const title = page.locator(".mm-title-input");
+  await expect(title).toHaveValue("Untitled");
+
+  await title.fill("Andalor");
+  await title.blur();
+  await expect(title).toHaveValue("Andalor");
+
+  // Cleared, it is unnamed again rather than blank.
+  await title.fill("");
+  await title.blur();
+  await expect(title).toHaveValue("Untitled");
+});
