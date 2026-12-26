@@ -19,7 +19,7 @@ export const mapmakerAr: typeof mapmakerEn = {
 
   mmModalTitle: "إنشاء خريطة جديدة",
   mmModalSubtitle: "اختر الحجم الآن — يمكنك دائماً بدء خريطة جديدة لاحقاً.",
-  mmFieldMapName: "اسم الخريطة",
+  mmFieldMapName: "اسم الخريطة (اختياري)",
   mmMapNamePlaceholder: "مثال: الساحل المظلم",
   mmFieldResolution: "دقة التحرير",
   mmResLow: "منخفضة",
@@ -159,7 +159,6 @@ export const mapmakerAr: typeof mapmakerEn = {
   mmEarthLoading: "جارٍ تجهيز الأرض…",
   mmEarthLoadFailed: "تعذّر تحميل قالب الأرض. تحقق من الاتصال وحاول مجددًا.",
   mmCreateCancel: "إلغاء",
-  mmNameRequired: "أدخل اسماً لخريطتك للمتابعة.",
 
   mmToolSelect: "تحديد",
   mmToolBrush: "فرشاة",
@@ -232,7 +231,7 @@ export const mapmakerAr: typeof mapmakerEn = {
     "انقر لوضع ختم · اسحب للنثر (تلقائي، متعدد) · انتقل إلى تحديد للتعديل",
 
   mmBackHome: "العودة للرئيسية",
-  mmUntitledMap: "خريطة بلا عنوان",
+  mmUntitledMap: "بلا اسم",
   mmPrintAction: "اطبع هذه الخريطة",
   mmPrintReady: "خريطتك جاهزة الآن في استوديو الطباعة.",
 
