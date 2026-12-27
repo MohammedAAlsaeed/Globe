@@ -27,6 +27,7 @@ import {
 } from "../mapmaker/storage";
 import type { MMProject } from "../mapmaker/types";
 import { auth, maps } from "./api";
+import { copyName } from "./copyName";
 import { useAuth } from "./AuthProvider";
 import type { CloudMap, User } from "./types";
 import { CompassLoader, CompassScreen, SiteHeader, errorMessage } from "./ui";
@@ -55,6 +56,8 @@ export function MapsPage() {
     [creating, setCreating] = useState(false),
     [confirm, setConfirm] = useState<string | null>(null),
     [busyId, setBusyId] = useState<string | null>(null),
+    /** The copy just made: shown and marked for a moment. */
+    [freshId, setFreshId] = useState<string | null>(null),
     [notice, setNotice] = useState<{
       kind: "ok" | "error";
       text: string;
@@ -122,6 +125,68 @@ export function MapsPage() {
       setBusyId(null);
     }
   }
+  /** Copy requests not answered yet, by map: a retry reuses its id, so a
+   * lost answer never makes two copies. */
+  const copyIds = useRef(new Map<string, string>());
+  const nameForCopy = (name: string) =>
+    copyName(
+      name || t("mmUntitledMap"),
+      t("mmCopySuffix"),
+      [...(cloud ?? []), ...(local ?? [])].map((m) => m.name),
+    );
+  function copied(id: string, name: string) {
+    setFreshId(id);
+    setNotice({ kind: "ok", text: t("acDuplicated", { name }) });
+  }
+  async function duplicateCloud(m: CloudMap) {
+    const saveId = copyIds.current.get(m.id) ?? crypto.randomUUID();
+    copyIds.current.set(m.id, saveId);
+    setBusyId(m.id);
+    setNotice(null);
+    try {
+      const copy = await maps.duplicate(m.id, nameForCopy(m.name), saveId);
+      copyIds.current.delete(m.id);
+      setCloud((list) => [
+        copy,
+        ...(list ?? []).filter((x) => x.id !== copy.id),
+      ]);
+      copied(copy.id, copy.name);
+      void refresh();
+    } catch (e) {
+      // Refused: nothing was made. (After a 5xx it may have been.)
+      if (e instanceof ApiError && e.status < 500) copyIds.current.delete(m.id);
+      report(e);
+    } finally {
+      setBusyId(null);
+    }
+  }
+  async function duplicateLocal(p: MMProject) {
+    setBusyId(p.id);
+    setNotice(null);
+    try {
+      const copy = {
+        ...p,
+        id: crypto.randomUUID(),
+        name: nameForCopy(p.name),
+        updatedAt: Date.now(),
+      };
+      await saveProject(copy);
+      await loadLocal();
+      copied(copy.id, copy.name);
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusyId(null);
+    }
+  }
+  useEffect(() => {
+    if (!freshId) return;
+    document
+      .getElementById(`map-${freshId}`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const timer = setTimeout(() => setFreshId(null), 2500);
+    return () => clearTimeout(timer);
+  }, [freshId]);
   /** Uploads a device map; its local copy then lives on as the cloud map's draft. */
   async function upload(project: MMProject) {
     setBusyId(project.id);
@@ -239,7 +304,11 @@ export function MapsPage() {
                   {t("acNewMap")}
                 </button>
                 {cloud.map((m) => (
-                  <div className="map-tile" key={m.id}>
+                  <div
+                    className={`map-tile${freshId === m.id ? " fresh" : ""}`}
+                    id={`map-${m.id}`}
+                    key={m.id}
+                  >
                     <Link
                       className="map-tile-open"
                       href={`/editor?map=${m.id}`}
@@ -273,7 +342,9 @@ export function MapsPage() {
                     ) : (
                       <div className="map-tile-info">
                         <div>
-                          <b>{m.name}</b>
+                          <b dir="auto" title={m.name}>
+                            {m.name}
+                          </b>
                           <small>
                             {t("acUpdated", {
                               date: formatDate(m.updated_at, i18n.language),
@@ -281,6 +352,14 @@ export function MapsPage() {
                           </small>
                         </div>
                         <div className="map-tile-actions">
+                          <button
+                            title={t("acDuplicate")}
+                            aria-label={t("acDuplicate")}
+                            disabled={busyId === m.id}
+                            onClick={() => duplicateCloud(m)}
+                          >
+                            <Glyph name="duplicate" size={15} />
+                          </button>
                           <button
                             title={t("acDownload")}
                             aria-label={t("acDownload")}
@@ -314,7 +393,11 @@ export function MapsPage() {
             </p>
             <div className="maps-grid">
               {local.map((p) => (
-                <div className="map-tile" key={p.id}>
+                <div
+                  className={`map-tile${freshId === p.id ? " fresh" : ""}`}
+                  id={`map-${p.id}`}
+                  key={p.id}
+                >
                   <button
                     className="map-tile-open"
                     onClick={() => openLocal(p)}
@@ -346,7 +429,9 @@ export function MapsPage() {
                   ) : (
                     <div className="map-tile-info">
                       <div>
-                        <b>{p.name || t("mmUntitledMap")}</b>
+                        <b dir="auto" title={p.name || undefined}>
+                          {p.name || t("mmUntitledMap")}
+                        </b>
                         <small>
                           {t("acUpdated", {
                             date: formatDate(p.updatedAt, i18n.language),
@@ -364,6 +449,14 @@ export function MapsPage() {
                             <Glyph name="upload" size={15} />
                           </button>
                         )}
+                        <button
+                          title={t("acDuplicate")}
+                          aria-label={t("acDuplicate")}
+                          disabled={busyId === p.id}
+                          onClick={() => duplicateLocal(p)}
+                        >
+                          <Glyph name="duplicate" size={15} />
+                        </button>
                         <button
                           title={t("acDownload")}
                           aria-label={t("acDownload")}

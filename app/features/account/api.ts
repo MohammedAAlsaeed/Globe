@@ -127,6 +127,8 @@ export const maps = {
       project: {
         ...r.document,
         id: r.data.id,
+        // The map's own: a renamed or duplicated map's document still has the old one.
+        name: r.data.name,
         cloud: { id: r.data.id, revision: r.data.revision },
       },
     };
@@ -181,6 +183,11 @@ export const maps = {
 
   rename: (id: string, name: string) =>
     api.patch<One<CloudMap>>(`maps/${id}`, { name }).then((r) => r.data),
+  /** A copy of a map, made on the server. `saveId`: as for `create`. */
+  duplicate: (id: string, name: string, saveId: string) =>
+    api
+      .post<One<CloudMap>>(`maps/${id}/duplicate`, { name, save_id: saveId })
+      .then((r) => r.data),
   remove: (id: string) => api.delete<void>(`maps/${id}`),
 
   /** The map's history: its current revision and the earlier ones kept,

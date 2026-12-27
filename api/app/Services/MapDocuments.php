@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Throwable;
 
 /**
  * Stores map documents: gzip-compressed JSON on the owner's region disk,
@@ -48,6 +49,49 @@ class MapDocuments
         $map->save();
 
         return $map;
+    }
+
+    /**
+     * Copies a map's current revision and preview into a new map of `$user`'s
+     * (its history stays with the original). Files are read and written, not
+     * copied in place: the two maps may be on different disks, and R2 has no
+     * object ACLs, which Flysystem's own copy asks for.
+     */
+    public function duplicate(Map $source, User $user, string $name, ?string $saveId = null): Map
+    {
+        $json = $this->read($source);
+        if ($json === '') {
+            throw new RuntimeException("Map document {$source->document_path} is missing.");
+        }
+        $copy = $this->create(
+            $user,
+            ['name' => $name] + $source->only(['width', 'height', 'schema_version']),
+            $json,
+            $saveId,
+        );
+        $this->copyThumbnail($source, $copy);
+
+        return $copy;
+    }
+
+    /** The preview is only a picture of the map: a copy without it is still whole. */
+    private function copyThumbnail(Map $source, Map $copy): void
+    {
+        if (! $source->thumbnail_path) {
+            return;
+        }
+        try {
+            $image = Storage::disk($source->disk)->get($source->thumbnail_path);
+            if (! $image) {
+                return;
+            }
+            $path = $this->directory($copy).'/'.basename($source->thumbnail_path);
+            if (Storage::disk($copy->disk)->put($path, $image, ['CacheControl' => FileUrls::CACHE_CONTROL])) {
+                $copy->forceFill(['thumbnail_path' => $path])->save();
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /**

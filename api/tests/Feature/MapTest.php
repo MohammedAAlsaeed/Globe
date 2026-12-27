@@ -254,6 +254,51 @@ class MapTest extends TestCase
         Storage::disk('s3')->assertExists(Map::find($map['id'])->thumbnail_path);
     }
 
+    public function test_a_map_is_duplicated_with_its_document_and_preview(): void
+    {
+        $user = User::factory()->create();
+        $map = $this->createMap($user, ['document' => $this->document(['label' => 'الأصل', 'coast' => (object) []])]);
+        $this->post("/api/v1/maps/{$map['id']}/thumbnail", [
+            'thumbnail' => UploadedFile::fake()->image('thumb.png', 320, 240),
+        ])->assertOk();
+
+        $copy = $this->postJson("/api/v1/maps/{$map['id']}/duplicate", ['name' => 'World (copy)', 'save_id' => 'copy-1'])
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'World (copy)')
+            ->assertJsonPath('data.revision', 1)
+            ->assertJsonPath('data.width', 2048)
+            ->json('data');
+        $this->assertNotSame($map['id'], $copy['id']);
+        $this->assertNotNull($copy['thumbnail_url']);
+        $body = $this->getJson("/api/v1/maps/{$copy['id']}")->assertOk()->assertJsonPath('document.label', 'الأصل');
+        $this->assertStringContainsString('"coast":{}', $body->getContent());
+
+        // Sent again, its answer lost: the same copy, not another.
+        $this->postJson("/api/v1/maps/{$map['id']}/duplicate", ['save_id' => 'copy-1'])
+            ->assertCreated()->assertJsonPath('data.id', $copy['id']);
+        $this->assertSame(2, $user->maps()->count());
+
+        // Each has its own files: the copy outlives the original.
+        $original = Map::find($map['id']);
+        app(MapDocuments::class)->purge($original);
+        $original->forceDelete();
+        $this->getJson("/api/v1/maps/{$copy['id']}")->assertOk()->assertJsonPath('document.label', 'الأصل');
+        Storage::disk('s3')->assertExists(Map::find($copy['id'])->thumbnail_path);
+    }
+
+    public function test_duplicating_follows_the_plan_and_ownership(): void
+    {
+        $user = User::factory()->create();
+        $map = $this->createMap($user);
+        $this->postJson("/api/v1/maps/{$map['id']}/duplicate")->assertCreated()->assertJsonPath('data.name', 'World');
+        $this->postJson("/api/v1/maps/{$map['id']}/duplicate")->assertCreated();
+        $this->postJson("/api/v1/maps/{$map['id']}/duplicate")
+            ->assertForbidden()->assertJsonPath('code', 'plan_limit_reached')->assertJsonPath('max', 3);
+
+        $this->actingAs(User::factory()->create())
+            ->postJson("/api/v1/maps/{$map['id']}/duplicate")->assertForbidden();
+    }
+
     public function test_exports_follow_the_plan_and_record_the_license(): void
     {
         $user = User::factory()->create();

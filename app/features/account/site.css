@@ -442,6 +442,14 @@ html:has(.site) body {
   gap: 10px;
   flex-wrap: wrap;
 }
+/* What an action did stays in sight, however far down its map is. */
+.maps-main > .site-notice[role] {
+  position: sticky;
+  top: 12px;
+  z-index: 3;
+  background-color: var(--night);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
 /* Plan and usage: one line and a gold meter. */
 .maps-plan {
   display: grid;
@@ -485,13 +493,22 @@ html:has(.site) body {
 }
 .maps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 28px 22px;
 }
+/* A long name wraps inside its tile: it never widens it over the next one. */
 .map-tile {
   position: relative;
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 10px;
+  scroll-margin: 96px 0 24px;
+}
+.map-tile.fresh .map-tile-open {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(217, 169, 59, 0.35);
 }
 .map-tile-open {
   display: block;
@@ -500,7 +517,9 @@ html:has(.site) body {
   overflow: hidden;
   background: var(--lapis);
   border: 1px solid var(--rule);
-  transition: border-color 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.4s;
 }
 .map-tile-open:hover {
   border-color: var(--gold);
@@ -523,18 +542,30 @@ html:has(.site) body {
   opacity: 0.35;
   object-fit: contain;
 }
+/* The name across the tile; under it, the date and the actions. */
 .map-tile-info {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.map-tile-info > div:first-child {
+  display: contents;
 }
 .map-tile-info b {
-  display: block;
-  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  grid-column: 1 / -1;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.5;
+  /* Its side is the page's, whatever language the name is in. */
+  text-align: left;
+}
+[dir="rtl"] .map-tile-info b {
+  text-align: right;
 }
 .map-tile-info small {
   color: var(--muted);
@@ -557,8 +588,13 @@ html:has(.site) body {
   color: var(--gold-pale);
   background: rgba(241, 213, 138, 0.08);
 }
+.map-tile-actions button:disabled {
+  opacity: 0.4;
+  cursor: progress;
+}
 .map-tile-confirm {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   font-size: 13px;
