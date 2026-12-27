@@ -1,2 +1,5 @@
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
+# The Idrisi stamps: a changed picture gets a new folder (scripts/build-idrisi-stamps.mjs).
+/stamps/*
+  Cache-Control: public,max-age=31536000,immutable

@@ -29,6 +29,7 @@ import type {
   StampPivot,
 } from "../types";
 import { builtinKey, stampSet, type StampSet } from "./catalog";
+import { IDRISI_SETS } from "./idrisi";
 import { DEFAULT_SHADOW } from "./render";
 
 export type StampPlacement = "single" | "multiple" | "auto";
@@ -82,7 +83,8 @@ export interface StampToolState {
   spacing: number;
   /** Multiple: how far stamps stray from the stroke, in stamp widths. */
   spread: number;
-  /** Multiple: stamps lower on the map are drawn in front. */
+  /** Stamps lower on the map are drawn in front of those above them, as
+   * they are placed and moved (see ./depth). */
   depthSort: boolean;
   look: StampLook;
   /** Each set's last look and variety habits (see selectSet). */
@@ -191,7 +193,7 @@ export const STAMP_TOOL_DEFAULTS = {
 
 export function initialStampState(): StampToolState {
   const base: StampToolState = {
-    set: "mountain",
+    set: IDRISI_SETS[0].id,
     variant: 0,
     placement: "auto",
     autoSelect: false,
@@ -223,10 +225,14 @@ export function loadStampState(): StampToolState {
       look: { ...base.look, ...saved.look },
       memory: saved.memory ?? {},
     };
+    // An older built-in set comes back as the one that took its place (its
+    // colours and size don't carry over: they were a drawing's).
+    const next = stampSet(stampSet(merged.set)?.replacedBy ?? "");
+    if (next && !isHidden("stamp_set", next.id)) return selectSet(merged, next);
     // …and a built-in set staff have hidden since is not offered again.
-    return stampSet(merged.set) && !isHidden("stamp_set", merged.set)
+    return stampSet(merged.set) && !next && !isHidden("stamp_set", merged.set)
       ? merged
-      : { ...merged, set: base.set, variant: 0 };
+      : { ...merged, set: base.set, variant: 0, look: base.look };
   } catch {
     return base;
   }
@@ -276,7 +282,10 @@ export function makeStamp(
       ? set.assets[Math.floor(rand() * set.assets.length)]
       : (set.assets[s.variant] ?? set.assets[0]),
     l = s.look,
-    flip = s.randomFlip && rand() < 0.5;
+    flip = s.randomFlip && rand() < 0.5,
+    // Drawings get any tone. A picture is recoloured pixel by pixel, so its
+    // tones come in five steps, shared by many stamps.
+    tone = () => (set.vector ? r() : Math.round(r() * 2) / 2) * s.toneJitter;
   return {
     id: crypto.randomUUID(),
     kind: "stamp",
@@ -290,9 +299,9 @@ export function makeStamp(
     ink: l.ink,
     fill: l.fill,
     opacity: l.opacity,
-    hue: clamp(l.hue + r() * s.toneJitter * 14, -180, 180),
+    hue: clamp(l.hue + tone() * 14, -180, 180),
     saturation: l.saturation,
-    brightness: clamp(l.brightness + r() * s.toneJitter * 0.12, -1, 1),
+    brightness: clamp(l.brightness + tone() * 0.12, -1, 1),
     contrast: l.contrast,
     shadow: l.shadow,
     ...(l.shadow === "custom" ? { customShadow: l.customShadow } : {}),
@@ -308,6 +317,8 @@ export function makeStamp(
  * Multiple placement: stamps dropped along a drag, one every `spacing`
  * stamp widths, each pushed up to `spread` widths off the stroke.
  * Positions are in stage pixels (w × h); stamps come out in map fractions.
+ * `first` is the stamp shown under the pointer: it is dropped as it is, where
+ * it is, so a drag starts with what its preview promised.
  */
 export class Scatter {
   private rand: () => number;
@@ -318,6 +329,7 @@ export class Scatter {
     private w: number,
     private h: number,
     seed: number,
+    private first: MMStamp | null = null,
   ) {
     this.rand = mulberry32(seed);
   }
@@ -342,7 +354,7 @@ export class Scatter {
     const out: MMStamp[] = [];
     if (!this.last) {
       this.last = { x, y };
-      const first = this.drop(x, y);
+      const first = this.first ?? this.drop(x, y);
       if (first) out.push(first);
       return out;
     }

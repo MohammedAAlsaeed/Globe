@@ -365,8 +365,8 @@ function fantasy(c: Ctx): Built {
   }
   const mountains = ridge.map((p, i) =>
     stamp(
-      i % 4 === 2 ? "snowMountain" : "mountain",
-      Math.floor(c.rnd() * 6),
+      i % 4 === 2 ? "id-snowPeaks" : i % 2 ? "id-sharpPeaks" : "id-peaks",
+      Math.floor(c.rnd() * 4),
       p.x,
       p.y,
       between(c.rnd, 0.55, 0.8),
@@ -388,11 +388,11 @@ function fantasy(c: Ctx): Built {
     ))
       trees.push(
         stamp(
-          gi % 2 ? "pine" : "tree",
-          Math.floor(c.rnd() * 6),
+          gi % 2 ? "id-pineWoods" : "id-groves",
+          Math.floor(c.rnd() * 4),
           p.x,
           p.y,
-          0.75,
+          0.6,
         ),
       );
   });
@@ -411,7 +411,7 @@ function fantasy(c: Ctx): Built {
   sites.forEach((p, i) => {
     const capital = i === 0,
       s = stamp(
-        capital ? "castle" : "village",
+        capital ? "id-castles" : "id-villages",
         i,
         p.x,
         p.y,
@@ -464,7 +464,7 @@ function fantasy(c: Ctx): Built {
     !L.onLand(p) && L.shapes.every((s) => distToLine(c, p, s) > 0.035);
   const water: MMStamp[] = [
     ...scatter(c, 3, 0.15, sea).map((p, i) =>
-      stamp("ship", i, p.x, p.y, 0.8, { flipX: c.rnd() < 0.5 }),
+      stamp("id-ships", i, p.x, p.y, 0.8, { flipX: c.rnd() < 0.5 }),
     ),
     ...scatter(c, 6, 0.1, sea).map((p, i) =>
       stamp("waves", i, p.x, p.y, 1.1, { rotation: between(c.rnd, -10, 10) }),
@@ -652,8 +652,8 @@ function city(c: Ctx): Built {
 
   // Houses fill the blocks; the mosque and the market keep the square.
   const landmarks = [
-    stamp("mosque", 0, C.x + 0.05, C.y - 0.04 / c.A, 0.7),
-    stamp("castle", 1, wall[0].x, wall[0].y, 0.75),
+    stamp("id-mosques", 0, C.x + 0.05, C.y - 0.04 / c.A, 0.7),
+    stamp("id-forts", 1, wall[0].x, wall[0].y, 0.75),
   ];
   const houses = scatter(
     c,
@@ -666,9 +666,11 @@ function city(c: Ctx): Built {
       distToLine(c, p, [...wall, wall[0]]) > 0.012 &&
       landmarks.every((l) => dist(c, p, l) > 0.035),
   ).map((p, i) =>
-    stamp("house", i, p.x, p.y, 0.7, { rotation: between(c.rnd, -8, 8) }),
+    stamp(i % 4 ? "id-houses" : "id-cottages", i, p.x, p.y, 0.6, {
+      rotation: between(c.rnd, -8, 8),
+    }),
   );
-  const towers = wall.slice(1).map((p) => stamp("tower", 0, p.x, p.y, 0.7));
+  const towers = wall.slice(1).map((p) => stamp("id-towers", 1, p.x, p.y, 0.7));
 
   // The country outside: orchards, farms, a windmill, boats on the river.
   const country = (p: Pt) =>
@@ -677,11 +679,11 @@ function city(c: Ctx): Built {
     !inRiver(p) &&
     offStreet(p, 0.02);
   const orchards = scatter(c, 60, 0.022, country).map((p, i) =>
-    stamp("tree", i, p.x, p.y, 0.6),
+    stamp("id-olives", i, p.x, p.y, 0.6),
   );
   const farms = scatter(c, 6, 0.08, country, undefined, orchards).map((p, i) =>
     stamp(
-      i % 3 === 0 ? "classic-windmill" : "house",
+      i % 3 === 0 ? "classic-windmill" : "id-cottages",
       i,
       p.x,
       p.y,
@@ -825,11 +827,22 @@ function antique(c: Ctx): Built {
     }),
   ];
 
-  // Hills and towns drawn in ink.
-  const inked = { ink, fill: "#e8d7b0", shadow: "none" as const };
+  // Hills and towns in faded colours, as old ink and wash.
+  const faded = {
+    saturation: -0.6,
+    brightness: 0.06,
+    shadow: "none" as const,
+  };
   const hills = scatter(c, 18, 0.03, (p) => depth(c, L, p) > 0.025).map(
     (p, i) =>
-      stamp(i % 3 ? "hill" : "mountain", i, p.x, p.y, i % 3 ? 1 : 0.5, inked),
+      stamp(
+        i % 3 ? "id-hills" : "id-ranges",
+        i,
+        p.x,
+        p.y,
+        i % 3 ? 0.8 : 0.7,
+        faded,
+      ),
   );
   const towns = scatter(
     c,
@@ -837,14 +850,7 @@ function antique(c: Ctx): Built {
     0.09,
     (p) => depth(c, L, p) > 0.012 && hills.every((h) => dist(c, p, h) > 0.025),
   ).map((p, i) =>
-    stamp(
-      i % 2 ? "classic-city" : "castle",
-      i,
-      p.x,
-      p.y,
-      i % 2 ? 0.35 : 0.6,
-      inked,
-    ),
+    stamp(i % 2 ? "id-cities" : "id-castles", i, p.x, p.y, 0.6, faded),
   );
 
   // The sea: ships, a whirlpool, the roses themselves.
@@ -858,7 +864,7 @@ function antique(c: Ctx): Built {
       }),
     ),
     ...scatter(c, 3, 0.18, sea, undefined, roses).map((p, i) =>
-      stamp("ship", i, p.x, p.y, 0.8, { ...inked, flipX: c.rnd() < 0.5 }),
+      stamp("id-ships", i, p.x, p.y, 0.9, { ...faded, flipX: c.rnd() < 0.5 }),
     ),
     ...scatter(c, 1, 0, sea, undefined, roses).map((p) =>
       stamp("whirlpool", 1, p.x, p.y, 1, { ink: "#6b4a2b" }),

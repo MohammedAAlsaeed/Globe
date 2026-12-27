@@ -12,7 +12,7 @@
  * selected, those stamps (`editing`) — which can also be replaced by
  * another stamp from the catalog, keeping where and how big they are.
  */
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Glyph } from "../glyphs";
 import {
   ColorControl,
@@ -36,7 +36,7 @@ import {
   subscribeCatalog,
   type StampSet,
 } from "./catalog";
-import { DEFAULT_SHADOW } from "./render";
+import { DEFAULT_SHADOW, preloadStamps } from "./render";
 import { useContentControls } from "../contentControls";
 import {
   STAMP_TOOL_DEFAULTS,
@@ -49,6 +49,7 @@ import {
 } from "./state";
 import { StampCatalog } from "./StampCatalogView";
 import type { StampChoice } from "./stampCatalog";
+import { idrisiGroupLabel } from "./idrisi";
 import { StampThumb } from "./StampThumb";
 import {
   isFavorite,
@@ -120,10 +121,12 @@ export function setLabel(t: T, s: StampSet) {
 }
 /** Where a set comes from: its pack (and style), for the current-stamp card. */
 function setPath(t: T, s: StampSet) {
+  if (s.group)
+    return [t("stcStyle_idrisi"), t(idrisiGroupLabel(s.group))].join(" · ");
   if (s.pack === "classic") return t("stcPackClassic");
   if (s.pack === "atelier" || s.pack === "lines")
     return [
-      t("stcCreator_atelier"),
+      t("stcStyle_atelier"),
       t(STAMP_CATEGORIES.find((c) => c.key === s.category)?.labelKey ?? ""),
     ].join(" · ");
   return [
@@ -244,6 +247,10 @@ export function StampPanel({
     favorites = useStampFavorites();
   const s = state,
     set = stampSet(s.set);
+  // Every variant ready before the pointer reaches the map.
+  useEffect(() => {
+    if (set && !set.locked) preloadStamps(set.assets);
+  }, [set]);
 
   const patch = (p: Partial<StampToolState>) => onChange({ ...s, ...p });
   const look = editing ? editing.look : s.look,
@@ -458,6 +465,11 @@ export function StampPanel({
               onChange={(v) => patch({ autoSelect: v })}
             />
           )}
+          <Toggle
+            label={t("stDepthSort")}
+            checked={s.depthSort}
+            onChange={(v) => patch({ depthSort: v })}
+          />
           {s.placement !== "single" && (
             <Section title={t("stScatter")} open>
               <Slider
@@ -479,11 +491,6 @@ export function StampPanel({
                 step={0.05}
                 onChange={(v) => patch({ spread: v })}
                 format={(v) => `×${v.toFixed(2)}`}
-              />
-              <Toggle
-                label={t("stDepthSort")}
-                checked={s.depthSort}
-                onChange={(v) => patch({ depthSort: v })}
               />
             </Section>
           )}

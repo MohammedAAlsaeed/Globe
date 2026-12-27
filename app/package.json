@@ -18,6 +18,7 @@
     "build:webpack": "next build --webpack",
     "fonts:catalog": "node --import tsx scripts/build-font-catalog.mjs",
     "templates:earth": "node scripts/build-earth-template.mjs",
+    "stamps:idrisi": "node scripts/build-idrisi-stamps.mjs",
     "test:e2e": "playwright test",
     "postinstall": "node scripts/brand-fonts.mjs",
     "fonts:brand": "node scripts/brand-fonts.mjs"

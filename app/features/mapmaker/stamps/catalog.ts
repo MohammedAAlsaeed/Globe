@@ -2,12 +2,14 @@
  * The stamp catalog: every stamp a map can use, grouped into sets.
  *
  *   asset  one drawable picture, addressed by a key stored in the map:
- *            "b:<set>:<variant>"  built-in vector art (./builtin)
+ *            "b:<set>:<variant>"  built in: a painted picture (./idrisi)
+ *                                 or vector art (./builtin)
  *            "u:<asset id>"       an uploaded image (server asset library)
  *   set    variants of one thing (six different pines). Placing from a set
  *          can pick a random variant each time.
- *   pack   who made the sets: "atelier" and "classic" ship with the app;
- *          server packs (official or a person's own uploads) are added at
+ *   pack   who made the sets: "idrisi" (what the app offers), "atelier" and
+ *          "classic" (older; mostly kept for the maps that use them) ship
+ *          with the app; server packs (official or a person's own uploads) are added at
  *          runtime with `registerRemoteSets`.
  *
  * A map stores only asset keys, so the same tree drawn fifty times is one
@@ -15,6 +17,12 @@
  */
 import { BUILTIN_SETS, CLASSIC_SETS, type BuiltinSet } from "./builtin";
 import type { VectorArt } from "./art";
+import {
+  IDRISI_REPLACES,
+  IDRISI_SETS,
+  idrisiPicture,
+  type IdrisiSet,
+} from "./idrisi";
 import { isHidden, subscribeContentControls } from "../contentControls";
 
 /** `library`: official server packs not filed elsewhere (and locked packs);
@@ -50,6 +58,8 @@ export type StampAsset =
       url: string;
       /** A small preview for catalogs (the picture itself when missing). */
       thumbUrl?: string;
+      /** Shipped with the app (same origin), not uploaded. */
+      local?: boolean;
       w: number;
       h: number;
     };
@@ -77,6 +87,13 @@ export interface StampSet {
   locked?: boolean;
   /** Not listed in the catalog: uploaded stamps a map uses, loaded only to draw it. */
   hidden?: boolean;
+  /** An older built-in set another one took the place of (its id): not
+   * offered in the catalogs, but maps and favourites that use it keep it. */
+  replacedBy?: string;
+  /** Idrisi sets: their part of the collection (see ./idrisi). */
+  group?: string;
+  /** Words that find it besides its tags (never shown). */
+  keywords?: string[];
   // ---- server sets: what the Stamp Catalog shows of them ----
   /** Official library or the person's own. */
   creator?: "official" | "me";
@@ -127,8 +144,31 @@ function addBuiltin(b: BuiltinSet, hidden = false) {
     randomFlip: b.randomFlip,
     pivot: b.pivot,
     ...(hidden ? { hidden: true } : {}),
+    ...(IDRISI_REPLACES[b.id] ? { replacedBy: IDRISI_REPLACES[b.id] } : {}),
   });
 }
+function addIdrisi({ variants, ...b }: IdrisiSet) {
+  const keys = Array.from({ length: variants }, (_, v) => {
+    const key = builtinKey(b.id, v);
+    assets.set(key, {
+      key,
+      set: b.id,
+      kind: "image",
+      local: true,
+      ...idrisiPicture(b.id, v),
+    });
+    return key;
+  });
+  sets.set(b.id, {
+    ...b,
+    assets: keys,
+    vector: false,
+    ink: "#3a2e22",
+    fill: null,
+    rotationJitter: 0,
+  });
+}
+IDRISI_SETS.forEach(addIdrisi);
 for (const b of [...BUILTIN_SETS, ...CLASSIC_SETS]) addBuiltin(b);
 
 /**
@@ -140,7 +180,7 @@ export function registerHiddenArt(list: BuiltinSet[]) {
   for (const b of list) if (!sets.has(b.id)) addBuiltin(b, true);
 }
 
-const BUILTIN_PACKS = new Set(["atelier", "classic", "lines"]);
+const BUILTIN_PACKS = new Set(["idrisi", "atelier", "classic", "lines"]);
 /**
  * Adds sets loaded from the server. `replace` first drops the server sets
  * listed before (a fresh copy of the library, or signing out); stamps loaded
@@ -187,11 +227,14 @@ subscribeContentControls(() => {
 export const stampSet = (id: string) => sets.get(id);
 export const stampAsset = (key: string) => assets.get(key);
 /** The sets offered in the catalogs: not the ones loaded only to draw a map,
- * nor built-in sets staff have hidden (maps that use those still draw them). */
+ * nor built-in sets that were replaced or that staff have hidden (maps that
+ * use those still draw them). */
 export const allSets = () =>
   [...sets.values()].filter(
     (s) =>
-      !s.hidden && !(BUILTIN_PACKS.has(s.pack) && isHidden("stamp_set", s.id)),
+      !s.hidden &&
+      !s.replacedBy &&
+      !(BUILTIN_PACKS.has(s.pack) && isHidden("stamp_set", s.id)),
   );
 /** The set an asset belongs to (missing for assets no longer available). */
 export const setOfAsset = (key: string) => {
@@ -220,7 +263,9 @@ export function searchSets(
   if (!q) return inCategory;
   const score = (s: StampSet) => {
     const name = label(s).toLowerCase(),
-      words = [...s.tags, s.id].map((w) => w.toLowerCase());
+      words = [...s.tags, ...(s.keywords ?? []), s.id].map((w) =>
+        w.toLowerCase(),
+      );
     if (name.startsWith(q)) return 0;
     if (name.includes(q)) return 1;
     if (words.some((w) => w.startsWith(q))) return 2;

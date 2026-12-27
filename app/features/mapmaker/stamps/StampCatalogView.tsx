@@ -61,6 +61,7 @@ import { libraryLoaded, libraryPacks } from "./remote";
 import {
   catalogStamps,
   stampPacks,
+  stampTagKey,
   type CatalogStamp,
   type StampChoice,
 } from "./stampCatalog";
@@ -211,8 +212,10 @@ export function StampCatalog({
           ? t("txcUntagged")
           : CATEGORY_KEYS.has(tag)
             ? t(STAMP_CATEGORIES.find((c) => c.key === tag)!.labelKey)
-            : tag,
-      [t],
+            : i18n.exists(stampTagKey(tag))
+              ? t(stampTagKey(tag))
+              : tag,
+      [t, i18n],
     ),
     variantLabel = (x: CatalogStamp, i: number) =>
       x.variants[i]?.name ?? t("stVariant", { n: i + 1 });

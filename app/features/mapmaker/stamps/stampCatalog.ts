@@ -6,9 +6,10 @@
  * whose search, filters, sorting and grouping it reuses):
  *
  *   creator   the atelier (built in), the official library, or me
- *   style     the look a pack belongs to (built in: the atelier's drawings
+ *   style     the look a pack belongs to (built in: the Idrisi collection
  *             or the classic symbols; server packs: their `style`)
- *   pack      a set of stamps inside a style (built in: one per category)
+ *   pack      a set of stamps inside a style (built in: the collection's
+ *             own groups)
  *   set       one stamp, or a Stamp Set — variants of one thing (six
  *             pines); each variant can be chosen on its own
  *
@@ -21,6 +22,7 @@ import type {
   Creator,
 } from "../brush/textureCatalog";
 import { indexFor } from "../brush/textureSearch";
+import { IDRISI_GROUPS, idrisiGroupLabel } from "./idrisi";
 import { STAMP_CATEGORIES, type StampCategory, type StampSet } from "./catalog";
 
 export interface CatalogStamp extends CatalogItem {
@@ -38,14 +40,21 @@ export interface CatalogStamp extends CatalogItem {
 }
 
 /** Built-in styles (labels: stcStyle_<key>). */
-export const ATELIER_STYLE = "atelier";
+export const IDRISI_STYLE = "idrisi";
 export const CLASSIC_STYLE = "classic";
-/** The atelier's packs: its drawings, one per category, and the classic symbols. */
-export const builtinStampPack = (set: Pick<StampSet, "pack" | "category">) =>
-  set.pack === "classic" ? "builtin:classic" : `builtin:${set.category}`;
+const CLASSIC_PACK = "builtin:classic";
+/** The atelier's packs: the Idrisi collection's groups, and the classic
+ * symbols (with what is left of the older drawings). */
+export const builtinStampPack = (set: Pick<StampSet, "group">) =>
+  set.group ? `builtin:${set.group}` : CLASSIC_PACK;
+const builtinStyle = (set: Pick<StampSet, "group">) =>
+  set.group ? IDRISI_STYLE : CLASSIC_STYLE;
 
-const BUILTIN = new Set(["atelier", "classic", "lines"]);
+const BUILTIN = new Set(["idrisi", "atelier", "classic", "lines"]);
 export const isBuiltinSet = (s: Pick<StampSet, "pack">) => BUILTIN.has(s.pack);
+
+/** A built-in tag's translation key (tags people typed have none). */
+export const stampTagKey = (tag: string) => `stTag_${tag}`;
 
 /** Server packs by id: how the catalog lists them. */
 export function stampPacks(
@@ -66,22 +75,18 @@ export function stampPacks(
     if (!builtin.has(id))
       builtin.set(id, {
         id,
-        labelKey:
-          s.pack === "classic"
-            ? "stcPackClassic"
-            : (STAMP_CATEGORIES.find((c) => c.key === s.category)?.labelKey ??
-              s.category),
+        labelKey: s.group ? idrisiGroupLabel(s.group) : "stcPackClassic",
         creator: "atelier",
-        style: s.pack === "classic" ? CLASSIC_STYLE : ATELIER_STYLE,
+        style: builtinStyle(s),
         locked: false,
         createdAt: 0,
       });
   }
-  // Atelier drawings first (in category order), then the classic symbols.
+  // The Idrisi collection first, in its own order, then the classic symbols.
   const order = (p: CatalogPack) =>
-    p.id === "builtin:classic"
+    p.id === CLASSIC_PACK
       ? 99
-      : STAMP_CATEGORIES.findIndex((c) => `builtin:${c.key}` === p.id);
+      : IDRISI_GROUPS.findIndex((g) => `builtin:${g}` === p.id);
   return [
     ...[...builtin.values()].sort((a, b) => order(a) - order(b)),
     ...serverPacks.map((p): CatalogPack => ({
@@ -113,11 +118,7 @@ export function catalogStamps(
       set: s,
       ...(s.labelKey ? { labelKey: s.labelKey } : { name: s.name ?? s.id }),
       creator,
-      style: builtin
-        ? s.pack === "classic"
-          ? CLASSIC_STYLE
-          : ATELIER_STYLE
-        : (s.style ?? ""),
+      style: builtin ? builtinStyle(s) : (s.style ?? ""),
       packId: builtin ? builtinStampPack(s) : s.pack,
       category: s.category,
       tags,
@@ -135,6 +136,9 @@ export function catalogStamps(
         ],
         other: [
           ...tags,
+          ...(s.group ? tags.flatMap((tag) => names(stampTagKey(tag))) : []),
+          ...(s.keywords ?? []),
+          ...(s.group ? names(idrisiGroupLabel(s.group)) : []),
           ...(s.variantTags ?? []).flat(),
           s.packName ?? "",
           s.style ?? "",
