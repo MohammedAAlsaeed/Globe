@@ -380,9 +380,10 @@ test("built-in line art draws, and every built-in style is valid", () => {
     assert.ok(validLook(style.look), style.id);
   // Stamp sets are offered as line art too, but not hidden line pieces.
   const all = allLineSets();
-  assert.ok(all.some((s) => s.id === "ls:tree"));
+  assert.ok(all.some((s) => s.id === "ls:id-oaks"));
   assert.ok(!all.some((s) => s.id.startsWith("ls:ln-")));
-  assert.equal(lineSet("ls:tree").defaults.followPath, false);
+  assert.equal(lineSet("ls:id-oaks").defaults.followPath, false);
+  assert.ok(lineSet("ls:tree"), "a line made of a replaced set keeps it");
 });
 
 test("reset returns a property to the line's style, or the set's own default", () => {

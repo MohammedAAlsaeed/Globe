@@ -325,7 +325,13 @@ import {
   type Rect as Box,
 } from "./arrange";
 import { StampPanel, setLabel } from "./stamps/StampPanel";
-import { resolveShadow, stampCompositeOp, stampPicture } from "./stamps/render";
+import {
+  isStampsOffline,
+  resolveShadow,
+  stampCompositeOp,
+  stampPicture,
+  stampsDrawn,
+} from "./stamps/render";
 import {
   Scatter,
   factoryLook as stampFactoryLook,
@@ -4974,6 +4980,8 @@ export function MapCreatorEditor({
     // Uploaded textures this map uses, all here (not their stand-ins).
     await ensureTextures(textureUse.used);
     await texturesSettled();
+    // …and every stamp's picture.
+    await stampsDrawn(project.layers);
     // Full-resolution land layers first (async), then the synchronous capture.
     const landImages = new Map<string, HTMLCanvasElement | null>();
     for (const layer of project.layers) {
@@ -5018,7 +5026,7 @@ export function MapCreatorEditor({
       (x: Konva.Node) => x.name() === LAND_PENDING_NAME,
     ))
       swap(n, { visible: false });
-    // Stamps: their art redrawn at print size (uploaded images are already full size).
+    // Stamps: their art redrawn at print size (pictures at their own size, once more than that is asked).
     for (const layer of project.layers) {
       if (!layer.visible) continue;
       for (const o of layer.objects) {
@@ -5219,6 +5227,8 @@ export function MapCreatorEditor({
     const stage = stageRef.current;
     if (!stage || W <= 0) return null;
     await ensureTextFonts();
+    // Offline, a preview without some stamps is still a preview.
+    await stampsDrawn(project.layers).catch(() => {});
     const chrome = [
       gridGroupRef.current,
       overlayLayerRef.current,
@@ -5334,6 +5344,10 @@ export function MapCreatorEditor({
         },
       });
       router.push("/print?handoff=1");
+    } catch (e) {
+      if (!isStampsOffline(e)) throw e;
+      setNoticeOk(false);
+      setNotice(t("exStampsOffline"));
     } finally {
       setPrinting(false);
     }

@@ -55,7 +55,7 @@ function Mark({ s, ink }: { s: MMStamp; ink: string }) {
     x = s.x * W,
     y = s.y * H,
     r = Math.max(1.2, s.size * W * 0.45);
-  if (/mountain|hill/i.test(set))
+  if (/peaks|ranges|hills/i.test(set))
     return (
       <path
         d={`M${x - r} ${y}L${x} ${y - r * 1.3}L${x + r} ${y}Z`}
@@ -64,9 +64,9 @@ function Mark({ s, ink }: { s: MMStamp; ink: string }) {
         strokeWidth={0.5}
       />
     );
-  if (/tree|pine/.test(set))
+  if (/woods|groves|olives/i.test(set))
     return <circle cx={x} cy={y - r * 0.6} r={r * 0.7} fill="#4f6b37" />;
-  if (set === "house")
+  if (/houses|cottages/.test(set))
     return (
       <rect
         x={x - r * 0.6}

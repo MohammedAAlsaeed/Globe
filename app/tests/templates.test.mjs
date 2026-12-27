@@ -7,6 +7,8 @@ import {
   insidePolygon,
   mulberry32,
 } from "../features/mapmaker/templates/procedural.ts";
+import { stampAsset } from "../features/mapmaker/stamps/catalog.ts";
+import { IDRISI_REPLACES } from "../features/mapmaker/stamps/idrisi.ts";
 import { validateProject } from "../features/mapmaker/validation.ts";
 import { ASPECTS } from "../features/mapmaker/domain.ts";
 
@@ -65,8 +67,8 @@ test("each template is what its card says", () => {
     antique = build("antique"),
     assets = (p) => objects(p, "stamp").map((s) => s.asset.split(":")[1]);
   // A world: mountains, woods, rivers, a capital and named seas.
-  assert.ok(assets(fantasy).filter((a) => /mountain/i.test(a)).length >= 4);
-  assert.ok(assets(fantasy).includes("castle"));
+  assert.ok(assets(fantasy).filter((a) => /peaks/i.test(a)).length >= 4);
+  assert.ok(assets(fantasy).includes("id-castles"));
   assert.ok(objects(fantasy, "line").some((l) => l.styleId === "p:river"));
   assert.ok(objects(fantasy, "text").some((t) => t.styleId === "t:ocean"));
   // A city: a wall, streets, many houses, a river with a bridge.
@@ -75,7 +77,7 @@ test("each template is what its card says", () => {
     objects(city, "line").filter((l) => l.styleId === "p:pavedRoad").length >=
       5,
   );
-  assert.ok(assets(city).filter((a) => a === "house").length >= 60);
+  assert.ok(assets(city).filter((a) => /houses|cottages/.test(a)).length >= 60);
   assert.ok(objects(city, "land").some((l) => l.erase));
   // An antique chart: rhumb lines, compass roses, a frame, inked coasts.
   assert.ok(objects(antique, "line").length >= 32);
@@ -84,6 +86,15 @@ test("each template is what its card says", () => {
     antique.layers.find((l) => l.role === "land").coast.style,
     "ink",
   );
+});
+
+test("templates use the stamps the catalog offers", () => {
+  for (const id of BUILTIN_TEMPLATES)
+    for (const o of objects(build(id), "stamp")) {
+      const set = o.asset.split(":")[1];
+      assert.ok(stampAsset(o.asset), o.asset);
+      assert.ok(!IDRISI_REPLACES[set], `${id} uses ${set}`);
+    }
 });
 
 test("the same seed builds the same map; a new one doesn't", () => {

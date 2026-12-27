@@ -29,7 +29,7 @@ const none = () => Object.fromEntries(CONTROL_KINDS.map((k) => [k, []]));
 test("a hidden built-in stamp set leaves the catalog but still draws", () => {
   setHiddenContent(none());
   const before = allSets(),
-    victim = before.find((s) => s.pack === "atelier");
+    victim = before.find((s) => s.pack === "idrisi");
   assert.ok(victim);
   const version = catalogVersion();
   let told = 0;
@@ -43,7 +43,7 @@ test("a hidden built-in stamp set leaves the catalog but still draws", () => {
   assert.ok(!allSets().some((s) => s.id === victim.id));
   // Maps that placed it are not broken: the set and its art are still there.
   assert.equal(stampSet(victim.id)?.id, victim.id);
-  assert.equal(stampAsset(builtinKey(victim.id, 0))?.kind, "vector");
+  assert.equal(stampAsset(builtinKey(victim.id, 0))?.kind, "image");
   // …and it is not offered as line art either.
   assert.ok(!allLineSets().some((s) => s.id === `ls:${victim.id}`));
 

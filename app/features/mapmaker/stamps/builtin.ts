@@ -1,5 +1,7 @@
 /**
- * The built-in "Atelier" stamp pack: original art drawn by code.
+ * The "Atelier" stamp pack: original art drawn by code. The app's stamps
+ * before the Idrisi collection (./idrisi), kept so the maps that use them
+ * look the same; only what that collection lacks is still offered.
  *
  * Each set is one kind of thing (mountains, pines, ships…) with several
  * variants; a variant is just a seed for the set's drawing function, so

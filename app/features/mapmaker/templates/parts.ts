@@ -10,6 +10,7 @@ import { smoothHandles } from "../lines/geometry";
 import { BUILTIN_TEXT_STYLES, FACTORY_TEXT_LOOK } from "../text/state";
 import { BUILTIN_SETS } from "../stamps/builtin";
 import { builtinKey } from "../stamps/catalog";
+import { IDRISI_SETS } from "../stamps/idrisi";
 import type {
   LineColorStroke,
   LineLook,
@@ -163,8 +164,8 @@ export function text(
 }
 
 // ---- stamps -----------------------------------------------------------------------------
-/** A built-in stamp (`set` from stamps/builtin, or "classic-<icon>") with
- * its set's own look, `scale` × its default size. */
+/** A built-in stamp (`set` from stamps/idrisi — "id-…" — or, for what that
+ * collection lacks, stamps/builtin or "classic-<icon>") with its set's own look, `scale` × its default size. */
 export function stamp(
   set: string,
   variant: number,
@@ -173,7 +174,8 @@ export function stamp(
   scale = 1,
   patch: Partial<MMStamp> = {},
 ): MMStamp {
-  const s = BUILTIN_SETS.find((b) => b.id === set),
+  const drawn = BUILTIN_SETS.find((b) => b.id === set),
+    s = drawn ?? IDRISI_SETS.find((b) => b.id === set),
     classic = set.startsWith("classic-");
   return {
     id: crypto.randomUUID(),
@@ -185,8 +187,8 @@ export function stamp(
     rotation: 0,
     flipX: false,
     flipY: false,
-    ink: s?.ink ?? "#3a2e22",
-    fill: s ? s.fill : null,
+    ink: drawn?.ink ?? "#3a2e22",
+    fill: drawn ? drawn.fill : null,
     opacity: 1,
     hue: 0,
     saturation: 0,

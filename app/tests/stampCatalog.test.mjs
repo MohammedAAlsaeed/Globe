@@ -139,11 +139,18 @@ test("built-in and server stamps are browsed together", () => {
     packs = stampPacks(sets, LIBRARY.packs);
   // Every set once; built-in ones belong to the atelier.
   assert.equal(new Set(entries.map((x) => x.id)).size, entries.length);
-  assert.equal(entries.find((x) => x.id === "mountain").creator, "atelier");
-  assert.equal(
-    entries.find((x) => x.id === "mountain").packId,
-    "builtin:terrain",
-  );
+  const peaks = entries.find((x) => x.id === "id-peaks");
+  assert.equal(peaks.creator, "atelier");
+  assert.equal(peaks.style, "idrisi");
+  assert.equal(peaks.packId, "builtin:mountains");
+  assert.equal(packs[0].id, "builtin:mountains");
+  assert.equal(entries.find((x) => x.id === "waves").packId, "builtin:classic");
+  // Every entry is filed in a pack that is listed.
+  for (const x of entries)
+    assert.ok(
+      packs.some((p) => p.id === x.packId),
+      x.id,
+    );
   assert.ok(packs.some((p) => p.id === "builtin:classic"));
   assert.equal(packs.find((p) => p.id === "P3").creator, "me");
 
@@ -151,7 +158,8 @@ test("built-in and server stamps are browsed together", () => {
   assert.ok(find(entries, "ribat").includes("s:P1:forts"));
   assert.ok(find(entries, "قلعة").includes("s:P1:forts"));
   assert.ok(find(entries, "maghreb castl").includes("s:P1:forts"));
-  assert.ok(find(entries, "peak").includes("mountain"));
+  assert.ok(find(entries, "summit").includes("id-peaks"));
+  assert.ok(find(entries, "نخلة").includes("id-palms"));
   assert.deepEqual(find(entries, "kraken"), ["s:P2:one-B0"]);
 
   // Filters: creator, pack, category as a tag, new, used.
@@ -169,9 +177,9 @@ test("built-in and server stamps are browsed together", () => {
   const used = queryItems(
     entries,
     { ...EMPTY_QUERY, usedOnly: true },
-    { ...ctx, used: new Set(["pine"]) },
+    { ...ctx, used: new Set(["id-pines"]) },
   ).map((x) => x.item.id);
-  assert.deepEqual(used, ["pine"]);
+  assert.deepEqual(used, ["id-pines"]);
 
   // Counts per creator and pack; grouping by pack.
   const counts = hierarchyCounts(entries);

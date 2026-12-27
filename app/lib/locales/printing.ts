@@ -43,6 +43,8 @@ export const printingEn = {
   exSaving: "Rendering…",
   exSaved: "Saved — {{w}} × {{h}} px.",
   exFailed: "The image couldn't be made at this size. Try a smaller size.",
+  exStampsOffline:
+    "Some stamps couldn't be downloaded. Check your connection and try again.",
   exLimitTitle: "Larger exports need a bigger plan",
   exLimitText:
     "Your {{plan}} plan exports up to {{px}} px on the long side. Upgrade to save and print larger maps.",
@@ -173,6 +175,7 @@ export const printingAr: typeof printingEn = {
   exSaving: "جارٍ التجهيز…",
   exSaved: "تم الحفظ — {{w}} × {{h}} بكسل.",
   exFailed: "تعذّر إنشاء الصورة بهذا المقاس. جرّب مقاسًا أصغر.",
+  exStampsOffline: "تعذّر تنزيل بعض الأختام. تحقق من اتصالك وأعد المحاولة.",
   exLimitTitle: "التصدير الأكبر يحتاج خطة أعلى",
   exLimitText:
     "خطة {{plan}} تصدّر حتى {{px}} بكسل للضلع الأطول. رقِّ خطتك لحفظ وطباعة خرائط أكبر.",

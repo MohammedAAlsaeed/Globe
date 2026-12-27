@@ -4,8 +4,13 @@
  *
  * Vector art is redrawn at whatever size is needed — the canvas at the
  * current zoom, a print at full resolution — so stamps stay sharp at any
- * size. Rasters are cached per power-of-two width, so a forest of a
- * hundred pines at the same zoom shares one small canvas.
+ * size; pictures are scaled down to it, never up. Rasters are cached per
+ * power-of-two width, so a forest of a hundred pines at the same zoom
+ * shares one small canvas.
+ *
+ * Pictures (the Idrisi collection, uploaded stamps) are downloaded when
+ * first drawn: `preloadStamps` fetches them ahead, and an export waits for
+ * all of a map's with `stampsDrawn`.
  */
 import { fillSource } from "../brush/engine";
 import {
@@ -84,22 +89,24 @@ export function drawArt(
   ctx.restore();
 }
 
-// ---- uploaded images: loaded once, then filtered on demand -----------------------
+// ---- pictures: loaded once, then scaled and filtered on demand -------------------
 type ImageEntry = {
   img: HTMLImageElement | null;
-  failed: boolean;
+  /** When it failed to load (it is asked for again after a while). */
+  failed: number | null;
   waiters: Set<() => void>;
 };
 const images = new Map<string, ImageEntry>();
-/** The loaded image of an uploaded asset (null while loading; `onLoad` is
- * called once it arrives). */
+const RETRY_MS = 15_000;
+/** The loaded image of an asset (null while loading; `onLoad` is called
+ * once it arrives, or fails). */
 function imageOf(
   a: Extract<StampAsset, { kind: "image" }>,
   onLoad?: () => void,
 ) {
   let e = images.get(a.key);
-  if (!e) {
-    const entry: ImageEntry = { img: null, failed: false, waiters: new Set() };
+  if (!e || (e.failed && Date.now() - e.failed > RETRY_MS)) {
+    const entry: ImageEntry = { img: null, failed: null, waiters: new Set() };
     images.set(a.key, (e = entry));
     const settle = () => {
       entry.waiters.forEach((w) => w());
@@ -112,13 +119,63 @@ function imageOf(
         settle();
       },
       () => {
-        entry.failed = true;
+        entry.failed = Date.now();
         settle();
       },
     );
   }
   if (!e.img && !e.failed && onLoad) e.waiters.add(onLoad);
   return e.img;
+}
+
+type ImageAsset = Extract<StampAsset, { kind: "image" }>;
+const imageAssets = (keys: Iterable<string>) =>
+  [...new Set(keys)]
+    .map(stampAsset)
+    .filter((a): a is ImageAsset => a?.kind === "image");
+/** Starts downloading these stamps' pictures (a set about to be placed). */
+export function preloadStamps(keys: Iterable<string>) {
+  for (const a of imageAssets(keys)) imageOf(a);
+}
+const OFFLINE = "stampsOffline";
+/** Whether an export stopped because the app's own stamps couldn't load. */
+export const isStampsOffline = (e: unknown) =>
+  e instanceof Error && e.message === OFFLINE;
+/**
+ * Resolves once every stamp and stamp line shown on these layers has its
+ * picture on the canvas (an export waits for this). Ones that failed before
+ * are asked for again. An uploaded picture that is gone is passed over (it
+ * is missing on screen too); one of the app's own is only missing when the
+ * connection is, so that throws (isStampsOffline) instead of letting a map
+ * be exported without it.
+ */
+export async function stampsDrawn(layers: MMLayer[]) {
+  const list = imageAssets(
+      layers
+        .filter((l) => l.visible)
+        .flatMap((l) => l.objects)
+        .flatMap((o) => {
+          if (o.hidden) return [];
+          if (o.kind === "stamp") return [o.asset];
+          if (o.kind !== "line" || o.mode !== "stamp") return [];
+          const { seg, start, end, corner } = o.stamp.parts;
+          return [...seg, start, end, corner].filter((k): k is string => !!k);
+        }),
+    ),
+    missing = list.filter((a) => !images.get(a.key)?.img);
+  if (!missing.length) return;
+  await Promise.all(
+    missing.map((a) => {
+      if (images.get(a.key)?.failed) images.delete(a.key);
+      return new Promise<void>((done) => {
+        if (imageOf(a, done)) done();
+      });
+    }),
+  );
+  if (missing.some((a) => a.local && !images.get(a.key)?.img))
+    throw new Error(OFFLINE);
+  // The canvas swaps its placeholders for them on its next render.
+  await new Promise((r) => setTimeout(r, 60));
 }
 
 // ---- rasters ----------------------------------------------------------------------
@@ -133,9 +190,19 @@ function remember(key: string, c: HTMLCanvasElement) {
   return c;
 }
 
+/** A cached raster, marked as recently used (those are kept longest). */
+function recent(key: string) {
+  const hit = rasters.get(key);
+  if (hit) {
+    rasters.delete(key);
+    rasters.set(key, hit);
+  }
+  return hit;
+}
+
 /**
- * The stamp's picture, at least `px` wide (null while an uploaded image is
- * still loading — `onReady` is then called once it can be drawn).
+ * The stamp's picture, at least `px` wide — or a picture's own width, if
+ * that is less (null while an image is still loading — `onReady` is then called once it can be drawn).
  */
 export function stampRaster(
   o: StampColors,
@@ -153,19 +220,19 @@ export function stampRaster(
   if (asset.kind === "image") {
     const img = imageOf(asset, onReady);
     if (!img) return null;
-    const key = `${o.asset}|${f.hue}|${f.saturation}|${f.brightness}|${f.contrast}`;
-    const hit = rasters.get(key);
+    const w = Math.min(bucket(px), fullWidth(img)),
+      key = `${o.asset}|${f.hue}|${f.saturation}|${f.brightness}|${f.contrast}|${w}`,
+      hit = recent(key);
     if (hit) return hit;
-    return remember(key, filteredImage(img, f));
+    // Scaled once, then recoloured: every tone starts from the same pixels.
+    const plainKey = `${o.asset}|0|0|0|0|${w}`,
+      plain = recent(plainKey) ?? remember(plainKey, scaledImage(img, w));
+    return hasFilters(f) ? remember(key, filtered(plain, f)) : plain;
   }
   const w = bucket(px),
     key = `${o.asset}|${o.ink}|${o.fill}|${f.hue}|${f.saturation}|${f.brightness}|${f.contrast}|${w}`,
-    hit = rasters.get(key);
-  if (hit) {
-    rasters.delete(key); // keep recently used rasters
-    rasters.set(key, hit);
-    return hit;
-  }
+    hit = recent(key);
+  if (hit) return hit;
   const art = asset.art(),
     c = document.createElement("canvas");
   c.width = w;
@@ -180,18 +247,43 @@ export function stampRaster(
   return remember(key, c);
 }
 
-/** An uploaded image with the color filters applied (at most 2048 px). */
-function filteredImage(
-  img: HTMLImageElement,
+/** The widest an image is drawn: its own size, at most 2048 px a side. */
+const fullWidth = (img: HTMLImageElement) =>
+  Math.max(
+    1,
+    Math.round(
+      img.naturalWidth *
+        Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight)),
+    ),
+  );
+/** An image `w` px wide, halved step by step so small stamps stay clean
+ * (one big step skips pixels, and fine detail shimmers). */
+function scaledImage(img: HTMLImageElement, w: number) {
+  const ratio = img.naturalHeight / Math.max(1, img.naturalWidth);
+  let from: HTMLImageElement | HTMLCanvasElement = img,
+    size = img.naturalWidth;
+  for (;;) {
+    size = Math.max(w, Math.ceil(size / 2));
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = Math.max(1, Math.round(size * ratio));
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(from, 0, 0, c.width, c.height);
+    if (size <= w) return c;
+    from = c;
+  }
+}
+/** A copy of a scaled image with the color filters applied. */
+function filtered(
+  plain: HTMLCanvasElement,
   f: { hue: number; saturation: number; brightness: number; contrast: number },
 ) {
-  const k = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight)),
-    c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const c = document.createElement("canvas");
+  c.width = plain.width;
+  c.height = plain.height;
   const ctx = c.getContext("2d")!;
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  if (!hasFilters(f)) return c;
+  ctx.drawImage(plain, 0, 0);
   try {
     const data = ctx.getImageData(0, 0, c.width, c.height),
       d = data.data;
@@ -267,7 +359,8 @@ export function stampCompositeOp(
 
 // ---- thumbnails ----------------------------------------------------------------------
 const thumbs = new Map<string, string>();
-/** A small PNG data URL of an asset in its set's colors, for the catalog. */
+/** A small picture of an asset in its set's colors, for the catalog: a PNG
+ * data URL, or the app's own preview file for its painted stamps. */
 export function stampThumb(
   assetKey: string,
   ink?: string,
@@ -275,6 +368,8 @@ export function stampThumb(
   onReady?: () => void,
   size = 128,
 ) {
+  const own = stampAsset(assetKey);
+  if (own?.kind === "image" && own.local) return own.thumbUrl ?? own.url;
   const set = setOfAsset(assetKey),
     i = ink ?? set?.ink ?? "#3a2e22",
     f = fill === undefined ? (set?.fill ?? null) : fill,

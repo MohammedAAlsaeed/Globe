@@ -6,6 +6,7 @@
  * screen (see MapCreatorEditor → renderMapCanvas).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isStampsOffline } from "../stamps/render";
 import { Glyph } from "../glyphs";
 import { Slider, Toggle } from "./EditorControls";
 import {
@@ -86,7 +87,7 @@ export function ExportImageDialog({
     [textMode, setTextMode] = useState<TextExportMode>("outlines"),
     [embedFonts, setEmbedFonts] = useState(true),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(false);
+    [error, setError] = useState<string | null>(null);
   const size = sizes.find((s) => s.scale === scale) ?? sizes[0],
     info = IMAGE_FORMATS.find((f) => f.id === format)!;
 
@@ -102,7 +103,7 @@ export function ExportImageDialog({
   const save = async () => {
     if (!size || size.locked) return;
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       localStorage.setItem(FORMAT_KEY, format);
     } catch {}
@@ -110,8 +111,8 @@ export function ExportImageDialog({
       await onExport(format, size, quality, textMode, embedFonts);
       dialog.current?.close();
       onClose();
-    } catch {
-      setError(true);
+    } catch (e) {
+      setError(isStampsOffline(e) ? "exStampsOffline" : "exFailed");
     } finally {
       setBusy(false);
     }
@@ -251,7 +252,7 @@ export function ExportImageDialog({
       <p className="mm-export-note">{t(`exNote_${format}`)}</p>
       {error && (
         <p className="mm-export-error" role="alert">
-          {t("exFailed")}
+          {t(error)}
         </p>
       )}
 

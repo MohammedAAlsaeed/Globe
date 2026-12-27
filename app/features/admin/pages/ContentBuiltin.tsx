@@ -57,7 +57,12 @@ import {
 import { shapeLookPreview } from "../../mapmaker/shapes/render";
 import { builtinShapeStyles } from "../../mapmaker/shapes/state";
 import { BUILTIN_SETS, CLASSIC_SETS } from "../../mapmaker/stamps/builtin";
-import { STAMP_CATEGORIES, builtinKey } from "../../mapmaker/stamps/catalog";
+import { builtinKey } from "../../mapmaker/stamps/catalog";
+import {
+  IDRISI_REPLACES,
+  IDRISI_SETS,
+  idrisiGroupLabel,
+} from "../../mapmaker/stamps/idrisi";
 import { stampThumb } from "../../mapmaker/stamps/render";
 import { TextSample } from "../../mapmaker/text/TextSample";
 import { BUILTIN_TEXT_STYLES } from "../../mapmaker/text/state";
@@ -104,17 +109,24 @@ function StampThumbs({ set, variants }: { set: string; variants: number }) {
 
 function itemsOf(kind: ControlKind, t: T): Item[] {
   switch (kind) {
-    case "stamp_set": {
-      const category = (key: string) =>
-        t(STAMP_CATEGORIES.find((c) => c.key === key)?.labelKey ?? key);
-      return [...BUILTIN_SETS, ...CLASSIC_SETS].map((s) => ({
+    case "stamp_set":
+      // What the editor's catalog lists, grouped as it is there: older sets
+      // the Idrisi collection replaced are out of it already.
+      return [
+        ...IDRISI_SETS.map((s) => ({
+          ...s,
+          group: t(idrisiGroupLabel(s.group)),
+        })),
+        ...[...BUILTIN_SETS, ...CLASSIC_SETS]
+          .filter((s) => !IDRISI_REPLACES[s.id])
+          .map((s) => ({ ...s, group: t("stcPackClassic") })),
+      ].map((s) => ({
         key: s.id,
         label: t(s.labelKey),
-        group: category(s.category),
+        group: s.group,
         note: s.variants > 1 ? t("adVariants", { n: s.variants }) : undefined,
         preview: <StampThumbs set={s.id} variants={s.variants} />,
       }));
-    }
     case "line_art":
       return builtinLineSets().map((s) => {
         const look = withSet(factoryLook(), s);
