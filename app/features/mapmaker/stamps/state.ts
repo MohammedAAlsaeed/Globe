@@ -316,6 +316,8 @@ export function makeStamp(
  * Multiple placement: stamps dropped along a drag, one every `spacing`
  * stamp widths, each pushed up to `spread` widths off the stroke.
  * Positions are in stage pixels (w × h); stamps come out in map fractions.
+ * `first` is the stamp shown under the pointer: it is dropped as it is, where
+ * it is, so a drag starts with what its preview promised.
  */
 export class Scatter {
   private rand: () => number;
@@ -326,6 +328,7 @@ export class Scatter {
     private w: number,
     private h: number,
     seed: number,
+    private first: MMStamp | null = null,
   ) {
     this.rand = mulberry32(seed);
   }
@@ -350,7 +353,7 @@ export class Scatter {
     const out: MMStamp[] = [];
     if (!this.last) {
       this.last = { x, y };
-      const first = this.drop(x, y);
+      const first = this.first ?? this.drop(x, y);
       if (first) out.push(first);
       return out;
     }

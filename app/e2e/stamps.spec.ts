@@ -129,6 +129,77 @@ test("stamps: found in the catalog, placed, kept and exported", async ({
   expect((await exportAs(page, "PDF")).toString("latin1", 0, 5)).toBe("%PDF-");
 });
 
+/** How stamps are drawn: the preview under the pointer, or the placed ones. */
+function drawnStamps(page: Page, which: "preview" | "placed") {
+  return page.evaluate((which) => {
+    type Node = {
+      image(): HTMLCanvasElement;
+      width(): number;
+      scaleX(): number;
+      getAbsolutePosition(): { x: number; y: number };
+      findAncestor(s: string): { isVisible(): boolean } | undefined;
+    };
+    const { stages } = (
+      window as unknown as {
+        Konva: { stages: { find(s: string): Node[] }[] };
+      }
+    ).Konva;
+    return stages
+      .flatMap((s) => [...s.find(".stampImage")])
+      .filter((n) => {
+        const ghost = n.findAncestor(".stampGhost");
+        return which === "preview" ? ghost?.isVisible() : !ghost;
+      })
+      .map((n) => ({
+        picture: n.image().toDataURL(),
+        width: Math.round(n.width() * 100),
+        flip: n.scaleX(),
+        x: Math.round(n.getAbsolutePosition().x),
+        y: Math.round(n.getAbsolutePosition().y),
+      }));
+  }, which);
+}
+
+test("stamps: the pointer shows the very stamp that is placed", async ({
+  page,
+}) => {
+  await newMap(page, "E2E preview");
+  await tool(page, "Stamp").click();
+  const box = (await page.locator(".mm-canvas-wrap").boundingBox())!;
+  let count = 0;
+  /** Presses at a spot, moves by `dx`, and lets go. */
+  const place = async (fx: number, fy: number, dx: number) => {
+    const x = box.x + box.width * fx,
+      y = box.y + box.height * fy;
+    await page.mouse.move(x - 40, y);
+    await page.mouse.move(x, y);
+    await expect
+      .poll(async () => (await drawnStamps(page, "preview")).length)
+      .toBe(1);
+    const [shown] = await drawnStamps(page, "preview");
+    await page.mouse.down();
+    if (dx) await page.mouse.move(x + dx, y, { steps: 8 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await drawnStamps(page, "placed")).length)
+      .toBeGreaterThan(count);
+    const placed = await drawnStamps(page, "placed");
+    expect(placed).toContainEqual(shown);
+    // Nothing covers what was just placed until the pointer moves away.
+    expect(await drawnStamps(page, "preview")).toHaveLength(0);
+    const added = placed.length - count;
+    count = placed.length;
+    return added;
+  };
+  for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8])
+    expect(await place(fx, 0.35, 0)).toBe(1);
+  // A hand that slips a little still places that one stamp.
+  for (const fx of [0.2, 0.4, 0.6]) expect(await place(fx, 0.5, 10)).toBe(1);
+  expect(await place(0.3, 0.65, 200)).toBeGreaterThan(1);
+  await page.getByText("Multiple", { exact: true }).click();
+  expect(await place(0.7, 0.65, 0)).toBe(1);
+});
+
 test("stamps: an export says so when their pictures can't load", async ({
   page,
 }) => {

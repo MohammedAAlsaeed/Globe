@@ -224,6 +224,17 @@ test("scattering drops one stamp per spacing along the stroke", () => {
   assert.ok(placed.every((p) => p.y === 0.5));
 });
 
+test("scattering starts with the stamp the preview showed", () => {
+  const s = initialStampState(),
+    shown = makeStamp(s, { x: 0.25, y: 0.5 }, () => 0.9),
+    sc = new Scatter(s, 1000, 500, 1, shown);
+  assert.deepEqual(sc.feed(250, 250), [shown]);
+  // The rest are drawn as before, one per spacing.
+  const more = sc.feed(250 + s.spacing * s.look.size * 1000 * 1.5, 250);
+  assert.equal(more.length, 1);
+  assert.notEqual(more[0].id, shown.id);
+});
+
 test("older maps' icons open as Classic stamps", () => {
   const icon = {
     id: "i1",

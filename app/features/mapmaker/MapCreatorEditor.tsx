@@ -568,6 +568,9 @@ export function MapCreatorEditor({
   );
   /** The preview that follows the pointer while placing stamps. */
   const stampGhostRef = useRef<Konva.Group>(null);
+  /** Where a stamp was just placed: the next one's preview waits until the
+   * pointer leaves it, so it doesn't seem to change what was placed. */
+  const stampRestRef = useRef<StagePoint | null>(null);
   const {
     project,
     updateProject,
@@ -3358,24 +3361,32 @@ export function MapCreatorEditor({
   function startStamping(start: StagePoint, pointerId: number) {
     const s = stampTool,
       { w, h } = viewRef.current;
-    // A click places exactly the stamp its preview showed.
-    const placeOne = () => {
-      if (!nextStamp) return;
-      const at = snap({
-        x: clamp(start.x / w, 0, 1),
-        y: clamp(start.y / h, 0, 1),
-      });
-      addObjects(
-        [{ ...nextStamp, id: crypto.randomUUID(), x: at.x, y: at.y }],
-        s.autoSelect,
-      );
+    // The stamp its preview showed, exactly: what a click places, and what a
+    // drag starts with. Only Multiple ignores snapping, as its preview does.
+    const raw = { x: clamp(start.x / w, 0, 1), y: clamp(start.y / h, 0, 1) },
+      shown = nextStamp && {
+        ...nextStamp,
+        id: crypto.randomUUID(),
+        ...(s.placement === "multiple" ? raw : snap(raw)),
+      };
+    /** On to the next stamp, shown once the pointer moves away from `at`. */
+    const advance = (at: StagePoint) => {
+      stampRestRef.current = at;
+      moveStampGhost(at);
       setStampDraw((n) => n + 1);
     };
+    const placeOne = () => {
+      if (!shown) return;
+      addObjects([shown], s.autoSelect);
+      advance(start);
+    };
     if (s.placement === "single") return placeOne();
-    let scatter: Scatter | null = null;
+    let scatter: Scatter | null = null,
+      last = start;
     const placed: MMStamp[] = [];
     const begin = () => {
-      scatter = new Scatter(s, w, h, newSeed());
+      moveStampGhost(null); // the stamps themselves show from here on
+      scatter = new Scatter(s, w, h, newSeed(), shown);
       placed.push(...scatter.feed(start.x, start.y));
       setScatterDraft([...placed]);
     };
@@ -3388,6 +3399,7 @@ export function MapCreatorEditor({
           if (Math.hypot(pos.x - start.x, pos.y - start.y) < 6) return;
           begin();
         }
+        last = pos;
         const more = scatter!.feed(pos.x, pos.y);
         if (more.length && placed.length < MAX_OBJECTS_PER_LAYER) {
           placed.push(...more);
@@ -3402,6 +3414,7 @@ export function MapCreatorEditor({
           ? [...placed].sort((a, b) => a.y - b.y)
           : placed;
         addObjects(list, false);
+        advance(last);
       },
     );
   }
@@ -3949,7 +3962,15 @@ export function MapCreatorEditor({
   function moveStampGhost(pos: StagePoint | null) {
     const g = stampGhostRef.current;
     if (!g) return;
-    if (!pos || spaceHeld) {
+    const rest = stampRestRef.current;
+    if (
+      !pos ||
+      (rest &&
+        Math.hypot(pos.x - rest.x, pos.y - rest.y) >
+          Math.max(6, (stampTool.look.size * W) / 4))
+    )
+      stampRestRef.current = null;
+    if (!pos || spaceHeld || scatterDraft || stampRestRef.current) {
       if (g.visible()) {
         g.visible(false);
         g.getLayer()?.batchDraw();
@@ -7644,7 +7665,7 @@ export function MapCreatorEditor({
                             ref={stampGhostRef}
                             name="stampGhost"
                             visible={false}
-                            opacity={0.7}
+                            opacity={0.85}
                           >
                             <StampNode
                               o={nextStamp}
