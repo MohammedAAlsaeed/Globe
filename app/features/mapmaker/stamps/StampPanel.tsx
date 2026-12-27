@@ -465,6 +465,11 @@ export function StampPanel({
               onChange={(v) => patch({ autoSelect: v })}
             />
           )}
+          <Toggle
+            label={t("stDepthSort")}
+            checked={s.depthSort}
+            onChange={(v) => patch({ depthSort: v })}
+          />
           {s.placement !== "single" && (
             <Section title={t("stScatter")} open>
               <Slider
@@ -486,11 +491,6 @@ export function StampPanel({
                 step={0.05}
                 onChange={(v) => patch({ spread: v })}
                 format={(v) => `×${v.toFixed(2)}`}
-              />
-              <Toggle
-                label={t("stDepthSort")}
-                checked={s.depthSort}
-                onChange={(v) => patch({ depthSort: v })}
               />
             </Section>
           )}

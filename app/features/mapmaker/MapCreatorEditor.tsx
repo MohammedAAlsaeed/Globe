@@ -313,6 +313,8 @@ import { shapeText, neededFiles } from "./text/shape";
 import { loadFile, loadHarfBuzz, loadWebFont } from "./text/fontStore";
 import { flatten } from "./lines/geometry";
 import { STAMP_IMAGE, StampNode } from "./stamps/StampNode";
+import { StampCovers, type StampCoversHandle } from "./stamps/StampCovers";
+import { insertByDepth, settleMoved, stampsInFront } from "./stamps/depth";
 import { repivot } from "./stamps/geometry";
 import { LayerStampSettings } from "./stamps/LayerStampSettings";
 import {
@@ -568,6 +570,7 @@ export function MapCreatorEditor({
   );
   /** The preview that follows the pointer while placing stamps. */
   const stampGhostRef = useRef<Konva.Group>(null);
+  const stampCoversRef = useRef<StampCoversHandle>(null);
   /** Where a stamp was just placed: the next one's preview waits until the
    * pointer leaves it, so it doesn't seem to change what was placed. */
   const stampRestRef = useRef<StagePoint | null>(null);
@@ -635,7 +638,8 @@ export function MapCreatorEditor({
       saveStampState,
     ),
     /** Multiple placement in progress: the stamps dropped so far. */
-    [scatterDraft, setScatterDraft] = useState<MMStamp[] | null>(null),
+    /** The active layer's objects with the stamps being scattered. */
+    [scatterDraft, setScatterDraft] = useState<MMObject[] | null>(null),
     [stampUpload, setStampUpload] = useState<{
       busy: boolean;
       error: string | null;
@@ -1905,21 +1909,41 @@ export function MapCreatorEditor({
     );
     setSelectedIds([o.id]);
   }
-  /** Adds many objects to the active layer as one undo step (scattered stamps). */
-  function addObjects(list: MMObject[], select: boolean) {
+  /** A layer's objects with stamps added: at their depth, or on top. */
+  function withStamps(objects: MMObject[], list: MMStamp[]) {
+    const room = list.slice(
+      0,
+      Math.max(0, MAX_OBJECTS_PER_LAYER - objects.length),
+    );
+    return stampTool.depthSort
+      ? insertByDepth(objects, room, project.width, project.height)
+      : [...objects, ...room];
+  }
+  /** Adds stamps to the active layer as one undo step. */
+  function addStamps(list: MMStamp[], select: boolean) {
     if (!active || active.locked || !list.length) return;
     const layerId = active.id;
     setProject((p) =>
       mapLayer(p, layerId, (l) =>
-        l.locked
-          ? l
-          : {
-              ...l,
-              objects: [...l.objects, ...list].slice(0, MAX_OBJECTS_PER_LAYER),
-            },
+        l.locked ? l : { ...l, objects: withStamps(l.objects, list) },
       ),
     );
     if (select) setSelectedIds(list.map((o) => o.id));
+  }
+  /** applyObjectPatches for changes that move things: stamps that end up
+   * above or below others go behind or in front of them. */
+  function applyMoves(p: MMProject, updaters: Map<string, ObjUpdater>) {
+    const next = applyObjectPatches(p, updaters);
+    if (!stampTool.depthSort || next === p) return next;
+    return {
+      ...next,
+      layers: next.layers.map((l, i) => {
+        const before = p.layers[i].objects;
+        if (l.objects === before) return l;
+        const objects = settleMoved(before, l.objects, p.width, p.height);
+        return objects === l.objects ? l : { ...l, objects };
+      }),
+    };
   }
   /** Applies a look change to stamps (the Stamp panel while stamps are selected). */
   /** Changes stamps relative to their own values (keyboard and wheel steps). */
@@ -2122,7 +2146,7 @@ export function MapCreatorEditor({
       pendingPatchesRef.current = batch;
       queueMicrotask(() => {
         pendingPatchesRef.current = null;
-        flushSync(() => setProject((p) => applyObjectPatches(p, batch)));
+        flushSync(() => setProject((p) => applyMoves(p, batch)));
       });
     }
     pending.set(id, updater);
@@ -3194,7 +3218,7 @@ export function MapCreatorEditor({
       for (const id of units.get(key)!.ids)
         updaters.set(id, (cur) => shiftPatch(cur, d.dx / W, d.dy / H));
     }
-    if (updaters.size) setProject((p) => applyObjectPatches(p, updaters));
+    if (updaters.size) setProject((p) => applyMoves(p, updaters));
   }
 
   /** Scene stamp: the selection drawn into one picture and saved to My
@@ -3377,18 +3401,24 @@ export function MapCreatorEditor({
     };
     const placeOne = () => {
       if (!shown) return;
-      addObjects([shown], s.autoSelect);
+      addStamps([shown], s.autoSelect);
       advance(start);
     };
     if (s.placement === "single") return placeOne();
     let scatter: Scatter | null = null,
       last = start;
     const placed: MMStamp[] = [];
+    // The layer as it will be on release, each stamp already at its depth.
+    let live = active?.objects ?? [];
+    const drop = (more: MMStamp[]) => {
+      placed.push(...more);
+      live = withStamps(live, more);
+      setScatterDraft(live);
+    };
     const begin = () => {
       moveStampGhost(null); // the stamps themselves show from here on
       scatter = new Scatter(s, w, h, newSeed(), shown);
-      placed.push(...scatter.feed(start.x, start.y));
-      setScatterDraft([...placed]);
+      drop(scatter.feed(start.x, start.y));
     };
     if (s.placement === "multiple") begin();
     trackPointer(
@@ -3401,19 +3431,13 @@ export function MapCreatorEditor({
         }
         last = pos;
         const more = scatter!.feed(pos.x, pos.y);
-        if (more.length && placed.length < MAX_OBJECTS_PER_LAYER) {
-          placed.push(...more);
-          setScatterDraft([...placed]);
-        }
+        if (more.length && placed.length < MAX_OBJECTS_PER_LAYER) drop(more);
       },
       (commit) => {
         setScatterDraft(null);
         if (!commit) return;
         if (!scatter) return placeOne();
-        const list = s.depthSort
-          ? [...placed].sort((a, b) => a.y - b.y)
-          : placed;
-        addObjects(list, false);
+        addStamps(placed, false);
         advance(last);
       },
     );
@@ -3975,11 +3999,22 @@ export function MapCreatorEditor({
         g.visible(false);
         g.getLayer()?.batchDraw();
       }
+      stampCoversRef.current?.show([]);
       return;
     }
     const at =
       stampTool.placement === "multiple" ? toNorm(pos) : snap(toNorm(pos));
     g.setAttrs({ x: at.x * W, y: at.y * H, visible: true });
+    stampCoversRef.current?.show(
+      nextStamp && active && active.visible && stampTool.depthSort
+        ? stampsInFront(
+            active.objects,
+            { ...nextStamp, ...at },
+            project.width,
+            project.height,
+          )
+        : [],
+    );
     g.getLayer()?.batchDraw();
   }
   function hideBrushCursor() {
@@ -4828,7 +4863,7 @@ export function MapCreatorEditor({
     if (!ids.length || selectedLayer?.locked) return;
     setProject(
       (p) =>
-        applyObjectPatches(
+        applyMoves(
           p,
           new Map(
             ids.map((id) => [id, (cur: MMObject) => shiftPatch(cur, dx, dy)]),
@@ -7350,7 +7385,10 @@ export function MapCreatorEditor({
                                 stage={stageView}
                               />
                             )}
-                            {layer.objects.map((o) => {
+                            {(scatterDraft && layer.id === active?.id
+                              ? scatterDraft
+                              : layer.objects
+                            ).map((o) => {
                               // Land shapes and land texture are drawn by LandLayerNode.
                               if (o.kind === "land" || o.hidden) return null;
                               if (o.kind === "paint")
@@ -7482,19 +7520,6 @@ export function MapCreatorEditor({
                                   )}
                                 />
                               )}
-                            {/* Stamps being scattered (Multiple placement), not yet added. */}
-                            {scatterDraft &&
-                              layer.id === active?.id &&
-                              scatterDraft.map((o) => (
-                                <StampNode
-                                  key={o.id}
-                                  o={o}
-                                  W={W}
-                                  H={H}
-                                  shadow={resolveShadow(o, layer)}
-                                  op={stampCompositeOp(o, layer)}
-                                />
-                              ))}
                             {/* Line being drawn (Free Draw trail / Pen), set imperatively. */}
                             {(lineDrafting ||
                               (tool === "line" && !!penDraft)) &&
@@ -7531,6 +7556,48 @@ export function MapCreatorEditor({
                       {/* Editor-only overlays: live drafts and the marquee. Hidden
                   when rendering the map for print. */}
                       <Layer ref={overlayLayerRef} listening={false}>
+                        {/* First: what covers the preview is cut out of this canvas. */}
+                        {tool === "stamp" && nextStamp && (
+                          <>
+                            <Group
+                              ref={stampGhostRef}
+                              name="stampGhost"
+                              visible={false}
+                              opacity={0.85}
+                            >
+                              <StampNode
+                                o={nextStamp}
+                                W={W}
+                                H={H}
+                                shadow={
+                                  active
+                                    ? resolveShadow(nextStamp, active)
+                                    : null
+                                }
+                              />
+                              {stampTool.placement !== "single" &&
+                                stampTool.spread > 0 && (
+                                  <Circle
+                                    radius={
+                                      (stampTool.spread *
+                                        stampTool.look.size *
+                                        W) /
+                                      2
+                                    }
+                                    stroke="rgba(255,255,255,0.7)"
+                                    strokeWidth={1}
+                                    dash={[4, 4]}
+                                    opacity={
+                                      stampTool.placement === "multiple"
+                                        ? 1
+                                        : 0.45
+                                    }
+                                  />
+                                )}
+                            </Group>
+                            <StampCovers ref={stampCoversRef} W={W} H={H} />
+                          </>
+                        )}
                         {globeView.guides && (
                           <GlobeGuides
                             W={W}
@@ -7659,42 +7726,6 @@ export function MapCreatorEditor({
                               c.restore();
                             }}
                           />
-                        )}
-                        {tool === "stamp" && nextStamp && (
-                          <Group
-                            ref={stampGhostRef}
-                            name="stampGhost"
-                            visible={false}
-                            opacity={0.85}
-                          >
-                            <StampNode
-                              o={nextStamp}
-                              W={W}
-                              H={H}
-                              shadow={
-                                active ? resolveShadow(nextStamp, active) : null
-                              }
-                            />
-                            {stampTool.placement !== "single" &&
-                              stampTool.spread > 0 && (
-                                <Circle
-                                  radius={
-                                    (stampTool.spread *
-                                      stampTool.look.size *
-                                      W) /
-                                    2
-                                  }
-                                  stroke="rgba(255,255,255,0.7)"
-                                  strokeWidth={1}
-                                  dash={[4, 4]}
-                                  opacity={
-                                    stampTool.placement === "multiple"
-                                      ? 1
-                                      : 0.45
-                                  }
-                                />
-                              )}
-                          </Group>
                         )}
                         {marqueeStart && (
                           <Rect

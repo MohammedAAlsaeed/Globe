@@ -83,7 +83,8 @@ export interface StampToolState {
   spacing: number;
   /** Multiple: how far stamps stray from the stroke, in stamp widths. */
   spread: number;
-  /** Multiple: stamps lower on the map are drawn in front. */
+  /** Stamps lower on the map are drawn in front of those above them, as
+   * they are placed and moved (see ./depth). */
   depthSort: boolean;
   look: StampLook;
   /** Each set's last look and variety habits (see selectSet). */

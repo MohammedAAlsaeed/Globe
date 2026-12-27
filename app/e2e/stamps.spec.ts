@@ -148,6 +148,7 @@ function drawnStamps(page: Page, which: "preview" | "placed") {
       .flatMap((s) => [...s.find(".stampImage")])
       .filter((n) => {
         const ghost = n.findAncestor(".stampGhost");
+        if (n.findAncestor(".stampCovers")) return false;
         return which === "preview" ? ghost?.isVisible() : !ghost;
       })
       .map((n) => ({
@@ -198,6 +199,50 @@ test("stamps: the pointer shows the very stamp that is placed", async ({
   expect(await place(0.3, 0.65, 200)).toBeGreaterThan(1);
   await page.getByText("Multiple", { exact: true }).click();
   expect(await place(0.7, 0.65, 0)).toBe(1);
+});
+
+test("stamps: one placed above another goes behind it", async ({ page }) => {
+  await newMap(page, "E2E depth");
+  await tool(page, "Stamp").click();
+  const box = (await page.locator(".mm-canvas-wrap").boundingBox())!,
+    x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const click = async (dy: number, total: number) => {
+    await page.mouse.move(x - 60, y + dy);
+    await page.mouse.move(x, y + dy);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(layerCount(page, "Layer 1")).toHaveText(String(total));
+  };
+  /** The placed stamps' heights on the map, from the back to the front. */
+  const heights = async () =>
+    (await drawnStamps(page, "placed")).map((s) => s.y);
+  await click(0, 1);
+  await click(-14, 2); // above: behind
+  await click(14, 3); // below: in front
+  await click(-7, 4); // between the two
+  const placed = await heights();
+  expect(placed).toEqual([...placed].sort((a, b) => a - b));
+
+  // Dragged up past the others, the front one goes to the back. (The map is
+  // fitted anew for the Select tool, so it is looked up on the page.)
+  await tool(page, "Select").click();
+  await page.waitForTimeout(400);
+  const stage = (await page.locator(".mm-stage-box").boundingBox())!,
+    now = await drawnStamps(page, "placed"),
+    front = now[now.length - 1],
+    sx = stage.x + front.x,
+    sy = stage.y + front.y - 6;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx, sy - 50, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await heights())[0])
+    .toBeLessThan(now[0].y - 10);
+  const moved = await heights();
+  expect(moved).toHaveLength(4);
+  expect(moved).toEqual([...moved].sort((p, q) => p - q));
 });
 
 test("stamps: an export says so when their pictures can't load", async ({
