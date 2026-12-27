@@ -86,6 +86,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('maps/{map}', [MapController::class, 'update']);
     Route::patch('maps/{map}', [MapController::class, 'rename']);
     Route::delete('maps/{map}', [MapController::class, 'destroy']);
+    Route::post('maps/{map}/duplicate', [MapController::class, 'duplicate']);
     Route::post('maps/{map}/thumbnail', MapThumbnailController::class)->middleware('throttle:uploads');
     Route::post('maps/{map}/exports', [MapExportController::class, 'forMap']);
     Route::get('maps/{map}/revisions', [MapRevisionController::class, 'index']);

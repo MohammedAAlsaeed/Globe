@@ -92,6 +92,29 @@ class MapController extends Controller
         return new MapResource($map);
     }
 
+    /**
+     * A new map with the same document and preview, on its own from then on.
+     * Copied on the server: nothing is downloaded or uploaded again.
+     */
+    public function duplicate(Request $request, Map $map): JsonResponse
+    {
+        Gate::authorize('view', $map);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:120'],
+            'save_id' => ['sometimes', 'string', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ]);
+        $user = $request->user();
+        $saveId = $data['save_id'] ?? null;
+        // The same request sent again (its answer was lost): the copy it made.
+        $copy = $this->documents->createdBy($user, $saveId);
+        if (! $copy) {
+            $this->entitlements->ensureCanCreateMap($user);
+            $copy = $this->documents->duplicate($map, $user, $data['name'] ?? $map->name, $saveId);
+        }
+
+        return (new MapResource($copy))->response()->setStatusCode(201);
+    }
+
     /** Moves a map to the trash (purged later; see maps:purge-trashed). */
     public function destroy(Map $map): Response
     {

@@ -390,7 +390,9 @@ function MapTile({ map, locale, t }: { map: CloudMap; locale: string; t: T }) {
       </Link>
       <div className="map-tile-info">
         <div>
-          <b dir="auto">{map.name}</b>
+          <b dir="auto" title={map.name}>
+            {map.name}
+          </b>
           <small>
             {t("acUpdated", { date: formatDate(map.updated_at, locale) })}
           </small>
