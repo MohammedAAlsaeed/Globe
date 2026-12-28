@@ -1718,6 +1718,66 @@
   display: grid;
   gap: 5px;
 }
+.mm-bp-modes.mm-sb-kinds {
+  grid-template-columns: repeat(4, 1fr);
+}
+.mm-sb-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mm-sb-mix {
+  display: grid;
+  gap: 6px;
+}
+.mm-sb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.mm-sb-row > b,
+.mm-sb-share {
+  flex: 1;
+  min-width: 0;
+}
+.mm-sb-row b {
+  font-weight: 600;
+}
+.mm-sb-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: #e9dcc0;
+  overflow: hidden;
+}
+.mm-sb-art > * {
+  max-width: 32px;
+  max-height: 32px;
+}
+.mm-sb-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--mm-muted);
+  cursor: pointer;
+}
+.mm-sb-remove:hover:not(:disabled) {
+  color: var(--mm-text);
+  background: var(--mm-panel-2);
+}
+.mm-sb-remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .mm-st-look-row {
   display: flex;
   flex-wrap: wrap;
