@@ -854,6 +854,117 @@
   background: var(--mm-bg);
   border-radius: 4px;
 }
+/* Names read as text until they are pointed at or edited. */
+.mm-layer-list .mm-layer-row {
+  padding-block: 3px;
+}
+.mm-layer-list input.mm-layer-name {
+  height: 26px;
+  min-height: 0;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-overflow: ellipsis;
+}
+/* On the panel's side, whatever language the name is in. */
+[dir="ltr"] .mm-layer-list input.mm-layer-name {
+  text-align: left;
+}
+[dir="rtl"] .mm-layer-list input.mm-layer-name {
+  text-align: right;
+}
+.mm-layer-list input.mm-layer-name:hover,
+.mm-layer-list input.mm-layer-name:focus {
+  border-color: var(--mm-border);
+  background: var(--mm-bg);
+}
+/* A folder is picked: the layer being drawn on stays marked, quietly. */
+.mm-layer-list:has(.mm-folder-row.active)
+  .mm-layer-row.active:not(.mm-folder-row) {
+  border-color: transparent;
+}
+.mm-layer-grip {
+  display: flex;
+  flex: none;
+  margin-inline: -4px -2px;
+  padding: 5px 2px;
+  color: var(--mm-muted);
+  cursor: grab;
+  opacity: 0.45;
+  touch-action: none;
+}
+.mm-layer-row:hover .mm-layer-grip {
+  opacity: 1;
+}
+.dragging-row,
+.dragging-row * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* The row's other actions: shown for the row in use, so names have room. */
+.mm-layer-more {
+  display: none;
+}
+.mm-layer-row.active .mm-layer-more,
+.mm-layer-row:hover .mm-layer-more,
+.mm-layer-row:focus-within .mm-layer-more {
+  display: flex;
+}
+.dragging-row .mm-layer-more {
+  display: none !important;
+}
+.mm-layer-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mm-layer-row.off .mm-layer-name,
+.mm-layer-row.off small {
+  opacity: 0.5;
+}
+.mm-layer-row.dragging {
+  opacity: 0.45;
+}
+.mm-layer-row.drop-above {
+  box-shadow: 0 -2px 0 var(--mm-accent);
+}
+.mm-layer-row.drop-below {
+  box-shadow: 0 2px 0 var(--mm-accent);
+}
+.mm-layer-row.drop-inside {
+  box-shadow: inset 0 0 0 2px var(--mm-accent);
+}
+.mm-folder-row .mm-layer-name {
+  font-weight: 600;
+}
+.mm-folder-toggle {
+  gap: 2px;
+  padding-inline: 2px;
+}
+.mm-folder-toggle svg:first-child {
+  transition: transform 0.12s;
+  transform: rotate(-90deg);
+}
+[dir="rtl"] .mm-folder-toggle svg:first-child {
+  transform: rotate(90deg);
+}
+.mm-folder-toggle.open svg:first-child {
+  transform: none !important;
+}
+.mm-folder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block-start: 4px;
+  margin-inline-start: 9px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--mm-border);
+}
+.mm-folder-empty {
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  color: var(--mm-muted);
+}
 .mm-layer-row small {
   color: var(--mm-muted);
   font-size: 9.5px;

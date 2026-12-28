@@ -2,6 +2,7 @@ import type {
   AspectPreset,
   Biome,
   LayerRole,
+  MMFolder,
   MMLayer,
   MMProject,
   ResolutionTier,
@@ -76,6 +77,16 @@ export function createLayer(name: string, role: LayerRole = "custom"): MMLayer {
     opacity: 1,
     objects: [],
     role,
+  };
+}
+
+export function createFolder(name: string): MMFolder {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    visible: true,
+    locked: false,
+    opacity: 1,
   };
 }
 
