@@ -3,17 +3,21 @@
  * The Stamp Catalog: every stamp the person can place, in one browser —
  * the atelier's own art, the official library and their own uploads.
  *
- *   hierarchy  (start) creator → style → pack, with live counts; Ctrl/Shift
- *              picks several packs, across styles and creators
+ *   hierarchy  (start) recently used, favourites and the person's own
+ *              collections; then creator → style → pack, with live counts;
+ *              Ctrl/Shift picks several packs, across styles and creators
  *   toolbar    search (names, variant names, packs, tags and categories, in
  *              English and Arabic, any word order, word starts); filters
- *              (creator, style, pack, tags, used in this map, new); sort,
- *              grouping, preview size, names, and opening every Stamp Set
+ *              (creator, style, pack, tags, used in this map, new); the
+ *              environment, civilization and style it suits; sort, grouping,
+ *              preview size, names, and opening every Stamp Set; uploading,
+ *              and importing pack files
  *   grid       previews only. A Stamp Set (several variants of one thing)
  *              opens in place to choose one variant; choosing the set
  *              itself places a random variant each time
- *   preview    (end) the hovered stamp large, its pack and tags, its
- *              variants, and "use" / "favourite"
+ *   preview    (end) the hovered stamp large (the wheel goes through its
+ *              variants), its pack and tags, "use" / "favourite", and the
+ *              collections it is in
  *
  * Choosing closes the catalog and the Stamp Tool places it (or, replacing,
  * the selected stamps become it). Nothing on the map changes until then.
@@ -73,6 +77,26 @@ import {
 } from "./stampLooks";
 import { StampThumb } from "./StampThumb";
 import type { StampUploads } from "./StampPanel";
+import {
+  CULTURES,
+  ENVIRONMENTS,
+  cultureLabel,
+  environmentLabel,
+  type Culture,
+  type Environment,
+} from "./facets";
+import { exportPack } from "./packIO";
+import { PACK_EXTENSION, PackError } from "./packFile";
+import type { ReplaceScope } from "./replace";
+import { useCollections, useRecentSets } from "./shelf";
+import {
+  BigPreview,
+  CollectionPicker,
+  ImportNote,
+  ShelfBar,
+  ShelfTree,
+  type ShelfNode,
+} from "./StampShelf";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -91,7 +115,13 @@ const PREVIEW_SIZES = [
   ["s", 72],
   ["m", 96],
   ["l", 136],
+  ["xl", 208],
 ] as const;
+/** From this size on, tiles show the picture itself: its preview is too small. */
+const FULL_FROM = 200;
+/** How long the pointer rests on a stamp before the preview shows it, so
+ * crossing others on the way to the preview doesn't change it (ms). */
+const DWELL = 110;
 const DEFAULT_VIEW: View = {
   sort: "relevance",
   group: "pack",
@@ -133,6 +163,7 @@ export function StampCatalog({
   look,
   mode = "pick",
   uploads,
+  similar,
   onPick,
   onClose,
 }: {
@@ -143,14 +174,18 @@ export function StampCatalog({
   /** Picking a stamp to place, or the stamp the selection becomes. */
   mode?: "pick" | "replace";
   uploads: StampUploads;
-  onPick: (choice: StampChoice) => void;
+  /** Replacing: how many stamps each scope would change. */
+  similar?: Record<ReplaceScope, number>;
+  onPick: (choice: StampChoice, scope: ReplaceScope) => void;
   onClose: () => void;
 }) {
   const { t: tt, i18n } = useTranslation(),
     t = tt as T,
     names = useAllLanguages(),
     usage = useStampUsage(),
-    favorites = useStampFavorites();
+    favorites = useStampFavorites(),
+    recentSets = useRecentSets(),
+    collections = useCollections();
   const hiddenVersion = useContentControls();
   const version = useSyncExternalStore(
     subscribeCatalog,
@@ -162,6 +197,15 @@ export function StampCatalog({
     [filtersOpen, setFiltersOpen] = useState(false),
     [hovered, setHovered] = useState<string | null>(null),
     [opened, setOpened] = useState<Record<string, boolean>>({}),
+    /** The shelf's part shown instead of the packs. */
+    [shelf, setShelf] = useState<ShelfNode | null>(null),
+    [environment, setEnvironment] = useState<Environment | "">(""),
+    [culture, setCulture] = useState<Culture | "">(""),
+    [scope, setScope] = useState<ReplaceScope>("selected"),
+    /** The variant the preview was turned to. */
+    [turned, setTurned] = useState<{ set: string; variant: number } | null>(
+      null,
+    ),
     [notice, setNotice] = useState<string | null>(null),
     [progress, setProgress] = useState<string | null>(null),
     [open, setOpen] = useState<Record<string, boolean>>({
@@ -171,6 +215,8 @@ export function StampCatalog({
     }),
     search = useRef<HTMLInputElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
+    packInput = useRef<HTMLInputElement>(null),
+    dwell = useRef<ReturnType<typeof setTimeout>>(undefined),
     asSet = useRef(false),
     [now] = useState(() => Date.now());
 
@@ -182,6 +228,7 @@ export function StampCatalog({
     }
   }, [view]);
   useEffect(() => search.current?.focus(), []);
+  useEffect(() => () => clearTimeout(dwell.current), []);
 
   const stamps = useMemo(
     () => catalogStamps(allSets(), names),
@@ -223,17 +270,39 @@ export function StampCatalog({
   // Everything the search and filters let through, then the hierarchy's part.
   const ctx = { used: usage.used, now };
   const filtered = useMemo(
-    () => queryItems(stamps, query, { ...ctx, ignoreNode: true }),
+    () =>
+      queryItems(
+        stamps.filter(
+          (x) =>
+            (!environment || x.environments.includes(environment)) &&
+            (!culture || x.cultures.includes(culture)),
+        ),
+        query,
+        { ...ctx, ignoreNode: true },
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ctx is derived from these
-    [stamps, query, usage.used, now],
+    [stamps, query, environment, culture, usage.used, now],
   );
   const counts = useMemo(
     () => hierarchyCounts(filtered.map((x) => x.item)),
     [filtered],
   );
+  /** The sets of the shelf's part, in its own order; null: not on the shelf. */
+  const onShelf = useMemo(
+    () =>
+      !shelf
+        ? null
+        : shelf.kind === "recent"
+          ? recentSets
+          : shelf.kind === "favorites"
+            ? [...new Set(favorites.map((f) => f.set))]
+            : (collections.find((c) => c.id === shelf.id)?.sets ?? []),
+    [shelf, recentSets, favorites, collections],
+  );
   const shown = useMemo(() => {
+    const all = new Map(filtered.map((x) => [x.item.id, x.item]));
     const inNode = queryItems(
-      filtered.map((x) => x.item),
+      onShelf ? onShelf.flatMap((id) => all.get(id) ?? []) : [...all.values()],
       { ...EMPTY_QUERY, node: query.node, text: query.text },
       ctx,
     );
@@ -241,11 +310,18 @@ export function StampCatalog({
       (x) => x.item,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ctx is derived from these
-  }, [filtered, query.node, query.text, view.sort, label, i18n.language]);
-  const groups = useMemo(
-    () => groupItems(shown, view.group),
-    [shown, view.group],
-  );
+  }, [
+    filtered,
+    onShelf,
+    query.node,
+    query.text,
+    view.sort,
+    label,
+    i18n.language,
+  ]);
+  // What was used last comes first, whatever pack it is from.
+  const group = shelf?.kind === "recent" ? "none" : view.group;
+  const groups = useMemo(() => groupItems(shown, group), [shown, group]);
 
   const tree = useMemo(
     () =>
@@ -284,22 +360,98 @@ export function StampCatalog({
   const currentStamp = stamps.find((x) => x.id === current.set),
     focus = stamps.find((x) => x.id === hovered) ?? currentStamp ?? null;
 
+  /** The stamps there are, by id: the shelf may name ones that are gone. */
+  const known = new Set(stamps.map((x) => x.id)),
+    count = (ids: string[]) => new Set(ids.filter((id) => known.has(id))).size;
+  /** Offered: only what some stamp suits. */
+  const environments = ENVIRONMENTS.filter((e) =>
+      stamps.some((x) => x.environments.includes(e)),
+    ),
+    cultures = CULTURES.filter((c) =>
+      stamps.some((x) => x.cultures.includes(c)),
+    ),
+    styles = [
+      ...new Map(
+        packs
+          .filter((p) => p.style)
+          .map((p) => [styleKey(p.creator, p.style), p.style] as const),
+      ),
+    ];
+  /** The variant the large preview shows. */
+  const bigVariant = !focus
+    ? 0
+    : turned?.set === focus.id
+      ? turned.variant
+      : focus.id === current.set
+        ? (current.variant ?? 0)
+        : 0;
+  function point(id: string, now = false) {
+    clearTimeout(dwell.current);
+    if (now) setHovered(id);
+    else dwell.current = setTimeout(() => setHovered(id), DWELL);
+  }
+
+  /** What "Export" saves: the open collection, or the open pack of one's own. */
+  const collection =
+      shelf?.kind === "collection"
+        ? (collections.find((c) => c.id === shelf.id) ?? null)
+        : null,
+    ownPack =
+      !shelf && query.node.kind === "packs" && query.node.packs.length === 1
+        ? packs.find(
+            (p) =>
+              p.creator === "me" &&
+              query.node.kind === "packs" &&
+              p.id === query.node.packs[0],
+          )
+        : undefined,
+    exported = collection
+      ? collection.sets.flatMap(
+          (id) => stamps.find((x) => x.id === id)?.set ?? [],
+        )
+      : ownPack
+        ? stamps.filter((x) => x.packId === ownPack.id).map((x) => x.set)
+        : [];
+  async function saveFile() {
+    setNotice(null);
+    try {
+      await exportPack(
+        collection?.name ?? packLabel(ownPack),
+        exported,
+        collection
+          ? { collection: true }
+          : { collection: false, style: ownPack?.style },
+      );
+    } catch (e) {
+      setNotice(
+        t(
+          e instanceof PackError && e.problem === "tooBig"
+            ? "stcExportTooBig"
+            : "stcExportFailed",
+        ),
+      );
+    }
+  }
+
   function pick(x: CatalogStamp, variant: number | null) {
     if (x.locked) {
       setNotice(t("stLocked"));
       return;
     }
-    onPick({
-      set: x.id,
-      variant: x.variants.length > 1 ? variant : 0,
-    });
+    onPick({ set: x.id, variant: x.variants.length > 1 ? variant : 0 }, scope);
     onClose();
   }
 
+  function openShelf(node: ShelfNode | null) {
+    setShelf(node);
+    setQuery((q) => ({ ...q, node: { kind: "all" } }));
+  }
   function selectNode(node: HierarchyNode) {
+    setShelf(null);
     setQuery((q) => ({ ...q, node }));
   }
   function clickPack(p: CatalogPack, multi: boolean) {
+    setShelf(null);
     setQuery((q) => {
       const was = q.node.kind === "packs" ? q.node.packs : [];
       if (!multi) return { ...q, node: { kind: "packs", packs: [p.id] } };
@@ -313,7 +465,7 @@ export function StampCatalog({
     });
   }
   const nodeActive = (node: HierarchyNode) =>
-    JSON.stringify(node) === JSON.stringify(query.node);
+    !shelf && JSON.stringify(node) === JSON.stringify(query.node);
   const toggleIn = <K extends "packs" | "creators" | "styles" | "tags">(
     key: K,
     value: CatalogQuery[K][number],
@@ -378,12 +530,16 @@ export function StampCatalog({
             ...(isSet ? [t("stcVariants", { n: x.variants.length })] : []),
             ...x.tags.map((tag) => `#${tagLabel(tag)}`),
           ].join("  ")}
-          onPointerEnter={() => setHovered(x.id)}
-          onFocus={() => setHovered(x.id)}
+          onPointerEnter={() => point(x.id)}
+          onPointerLeave={() => clearTimeout(dwell.current)}
+          onFocus={() => point(x.id, true)}
           onClick={() => pick(x, variant)}
         >
           <span className="mm-stc-art">
-            <StampThumb asset={asset} />
+            <StampThumb
+              asset={asset}
+              full={view.size >= FULL_FROM && !x.locked}
+            />
           </span>
           {x.locked && (
             <span className="mm-txc-lock">
@@ -446,6 +602,26 @@ export function StampCatalog({
       >
         <header className="mm-txc-head">
           <h2>{t(mode === "replace" ? "stcReplaceTitle" : "stcTitle")}</h2>
+          {mode === "replace" && similar && similar.map > similar.selected && (
+            <div
+              className="mm-bp-segment small mm-stc-scope"
+              role="radiogroup"
+              aria-label={t("stcScope")}
+            >
+              {(["selected", "layer", "map"] as const).map((s) => (
+                <button
+                  key={s}
+                  role="radio"
+                  aria-checked={scope === s}
+                  className={scope === s ? "active" : ""}
+                  title={t(`stcScopeHint_${s}`)}
+                  onClick={() => setScope(s)}
+                >
+                  {t(`stcScope_${s}`, { n: similar[s] })}
+                </button>
+              ))}
+            </div>
+          )}
           <label className="mm-txc-search">
             <Glyph name="search" size={15} />
             <input
@@ -498,6 +674,41 @@ export function StampCatalog({
               />
             )}
           </div>
+          {(
+            [
+              [
+                "stcEnvironment",
+                environment,
+                (v: string) => setEnvironment(v as Environment | ""),
+                environments.map((e) => [e, t(environmentLabel(e))]),
+              ],
+              [
+                "stcCulture",
+                culture,
+                (v: string) => setCulture(v as Culture | ""),
+                cultures.map((c) => [c, t(cultureLabel(c))]),
+              ],
+              [
+                "txcFilterStyle",
+                query.styles.length === 1 ? query.styles[0] : "",
+                (v: string) =>
+                  setQuery((q) => ({ ...q, styles: v ? [v] : [] })),
+                styles.map(([key, style]) => [key, styleLabel(style, t)]),
+              ],
+            ] as const
+          ).map(([key, value, onValue, options]) => (
+            <label key={key} className="mm-txc-field">
+              {t(key)}
+              <select value={value} onChange={(e) => onValue(e.target.value)}>
+                <option value="">{t("stcAny")}</option>
+                {options.map(([id, text]) => (
+                  <option key={id} value={id}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
           <label className="mm-txc-field">
             {t("txcSort")}
             <select
@@ -535,7 +746,7 @@ export function StampCatalog({
                   aria-pressed={view.size === px}
                   onClick={() => setView({ ...view, size: px })}
                 >
-                  {t(`txcSize_${key}`)}
+                  {t(key === "xl" ? "stcSize_xl" : `txcSize_${key}`)}
                 </button>
               ))}
             </div>
@@ -559,48 +770,77 @@ export function StampCatalog({
             />
             {t("stcOpenSets")}
           </label>
-          {uploads.signedIn && (
-            <div className="mm-stc-upload">
-              <button
-                className="mm-pill mm-txc-upload"
-                disabled={uploads.busy}
-                onClick={() => {
-                  asSet.current = false;
-                  fileInput.current?.click();
-                }}
-              >
-                <Glyph name="upload" size={14} />
-                {progress ?? t("stUpload")}
-              </button>
-              <button
-                className="mm-pill"
-                disabled={uploads.busy}
-                title={t("stUploadSetHint")}
-                onClick={() => {
-                  asSet.current = true;
-                  fileInput.current?.click();
-                }}
-              >
-                {t("stUploadSet")}
-              </button>
-              <Link className="mm-pill" href="/library">
-                {t("stManage")}
-              </Link>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                multiple
-                hidden
-                onChange={(e) => {
-                  const files = [...(e.target.files ?? [])];
-                  e.target.value = "";
-                  void upload(files);
-                }}
-              />
-            </div>
-          )}
+          <div className="mm-stc-upload">
+            <button
+              className="mm-pill"
+              title={t("stcImportHint")}
+              onClick={() => packInput.current?.click()}
+            >
+              <Glyph name="folder" size={14} />
+              {t("stcImport")}
+            </button>
+            <input
+              ref={packInput}
+              type="file"
+              accept={`.${PACK_EXTENSION}`}
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploads.onImport(file);
+              }}
+            />
+            {uploads.signedIn && (
+              <>
+                <button
+                  className="mm-pill mm-txc-upload"
+                  disabled={uploads.busy}
+                  onClick={() => {
+                    asSet.current = false;
+                    fileInput.current?.click();
+                  }}
+                >
+                  <Glyph name="upload" size={14} />
+                  {progress ?? t("stUpload")}
+                </button>
+                <button
+                  className="mm-pill"
+                  disabled={uploads.busy}
+                  title={t("stUploadSetHint")}
+                  onClick={() => {
+                    asSet.current = true;
+                    fileInput.current?.click();
+                  }}
+                >
+                  {t("stUploadSet")}
+                </button>
+                <Link className="mm-pill" href="/library">
+                  {t("stManage")}
+                </Link>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])];
+                    e.target.value = "";
+                    void upload(files);
+                  }}
+                />
+              </>
+            )}
+          </div>
         </div>
+        <ImportNote
+          t={t}
+          onShow={(id) =>
+            id
+              ? openShelf({ kind: "collection", id })
+              : selectNode({ kind: "creator", creator: "me" })
+          }
+        />
 
         {(suggested.length > 0 || activeFilters > 0) && (
           <div className="mm-txc-chips">
@@ -684,6 +924,17 @@ export function StampCatalog({
               <span>{t("stcAll")}</span>
               <small>{filtered.length}</small>
             </button>
+            <ShelfTree
+              t={t}
+              node={shelf}
+              onNode={openShelf}
+              collections={collections}
+              counts={{
+                recent: count(recentSets),
+                favorites: count(favorites.map((f) => f.set)),
+                of: (c) => count(c.sets),
+              }}
+            />
             {tree.map(({ creator, styles }) => {
               const ck = `c:${creator}`;
               return (
@@ -765,17 +1016,33 @@ export function StampCatalog({
             {!libraryLoaded() && (
               <p className="mm-txc-loading">{t("stcLoading")}</p>
             )}
+            {(collection || ownPack) && (
+              <ShelfBar
+                key={collection?.id ?? ownPack!.id}
+                t={t}
+                title={collection?.name ?? packLabel(ownPack)}
+                collection={collection}
+                onRemoved={() => openShelf(null)}
+                onExport={exported.length ? saveFile : null}
+              />
+            )}
             {shown.length === 0 ? (
               <div className="mm-txc-none">
-                <b>{t("txcNoResults")}</b>
-                <span>{t("txcNoResultsHint")}</span>
+                {onShelf && count(onShelf) === 0 ? (
+                  <span>{t(`stcShelfEmpty_${shelf!.kind}`)}</span>
+                ) : (
+                  <>
+                    <b>{t("txcNoResults")}</b>
+                    <span>{t("txcNoResultsHint")}</span>
+                  </>
+                )}
               </div>
             ) : (
               groups.map((g) => (
                 <section key={g.key} className="mm-txc-group">
-                  {view.group !== "none" && (
+                  {group !== "none" && (
                     <h3>
-                      {view.group === "pack"
+                      {group === "pack"
                         ? packLabel(packById.get(g.key))
                         : g.key
                           ? tagLabel(g.key)
@@ -801,17 +1068,22 @@ export function StampCatalog({
           <aside className="mm-txc-side" aria-live="polite">
             {focus ? (
               <>
-                <div className="mm-stc-big">
-                  <StampThumb
-                    asset={
-                      focus.variants[
-                        focus.id === current.set ? (current.variant ?? 0) : 0
-                      ]?.key ?? ""
-                    }
-                    size={256}
-                    full={!focus.locked}
-                  />
-                </div>
+                <BigPreview
+                  asset={focus.variants[bigVariant]?.key ?? ""}
+                  full={!focus.locked}
+                  hint={t("stcTurnHint")}
+                  onStep={
+                    focus.variants.length > 1
+                      ? (by) => {
+                          const n = focus.variants.length;
+                          setTurned({
+                            set: focus.id,
+                            variant: (bigVariant + by + n) % n,
+                          });
+                        }
+                      : null
+                  }
+                />
                 <b className="mm-txc-focus-name">{label(focus)}</b>
                 <small className="mm-txc-focus-path">
                   {[
@@ -854,7 +1126,7 @@ export function StampCatalog({
                       {focus.variants.map((v, i) => (
                         <button
                           key={v.key}
-                          className="mm-st-variant"
+                          className={`mm-st-variant ${i === bigVariant ? "shown" : ""}`}
                           title={variantLabel(focus, i)}
                           disabled={focus.locked}
                           onClick={() => pick(focus, i)}
@@ -871,14 +1143,21 @@ export function StampCatalog({
                   <div className="mm-txc-focus-actions">
                     <button
                       className="mm-pill selected"
-                      onClick={() => pick(focus, null)}
+                      onClick={() =>
+                        pick(
+                          focus,
+                          turned?.set === focus.id ? turned.variant : null,
+                        )
+                      }
                     >
                       <Glyph name="check" size={13} />
                       {mode === "replace"
                         ? t("stcReplaceWith")
-                        : focus.id === current.set
-                          ? t("stcKeep")
-                          : t("stcUse")}
+                        : turned?.set === focus.id
+                          ? t("stcUseVariant")
+                          : focus.id === current.set
+                            ? t("stcKeep")
+                            : t("stcUse")}
                     </button>
                     <button
                       className={`mm-pill ${favored(focus) ? "selected" : ""}`}
@@ -893,6 +1172,12 @@ export function StampCatalog({
                     </button>
                   </div>
                 )}
+                <CollectionPicker
+                  key={focus.id}
+                  t={t}
+                  set={focus.id}
+                  collections={collections}
+                />
               </>
             ) : (
               <p className="mm-txc-note">{t("stcHoverHint")}</p>
