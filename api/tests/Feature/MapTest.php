@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\Map;
 use App\Models\User;
 use App\Services\MapDocuments;
+use App\Support\TextRules;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -252,6 +253,24 @@ class MapTest extends TestCase
         ])->assertOk();
         $this->assertNotNull($res->json('data.thumbnail_url'));
         Storage::disk('s3')->assertExists(Map::find($map['id'])->thumbnail_path);
+    }
+
+    public function test_name_settings_and_ranks_are_checked(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $names = ['byZoom' => true, 'avoid' => false, 'detail' => 1.5];
+        $save = fn (array $names) => $this->postJson('/api/v1/maps', [
+            'name' => 'Names', 'width' => 512, 'height' => 512,
+            'document' => ['id' => 'x', 'name' => 'Names', 'layers' => [], 'names' => $names],
+        ]);
+        $id = $save($names)->assertCreated()->json('data.id');
+        $this->getJson("/api/v1/maps/$id")->assertOk()->assertJsonPath('document.names', $names);
+        $save(['detail' => 9] + $names)->assertJsonValidationErrors(['document.names.detail']);
+        $save(['byZoom' => true])->assertJsonValidationErrors(['document.names.avoid']);
+
+        $text = ['id' => 't', 'text' => 'X', 'x' => 0, 'y' => 0, 'rotation' => 0, 'boxWidth' => null];
+        $this->assertSame('Invalid name rank.', TextRules::textError($text + ['rank' => 6]));
+        $this->assertNotSame('Invalid name rank.', TextRules::textError($text + ['rank' => 5]));
     }
 
     public function test_layer_folders_are_kept_and_checked(): void

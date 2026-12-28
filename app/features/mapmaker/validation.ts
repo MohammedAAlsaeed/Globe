@@ -346,6 +346,9 @@ function validFolder(v: unknown) {
     finite(v.opacity, 0, 1)
   );
 }
+function validNames(v: unknown) {
+  return rec(v) && bool(v.byZoom) && bool(v.avoid) && finite(v.detail, 1, 4);
+}
 function validFolders(v: unknown) {
   return (
     Array.isArray(v) &&
@@ -395,6 +398,7 @@ export function validateProject(value: unknown): MMProject {
     !hexColor(p.background) ||
     typeof p.snapToGrid !== "boolean" ||
     (p.seamless !== undefined && typeof p.seamless !== "boolean") ||
+    (p.names !== undefined && !validNames(p.names)) ||
     (p.globe !== undefined && !validGlobe(p.globe)) ||
     !Array.isArray(p.layers) ||
     p.layers.length === 0 ||

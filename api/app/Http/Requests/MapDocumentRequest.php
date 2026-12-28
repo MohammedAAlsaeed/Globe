@@ -38,6 +38,11 @@ abstract class MapDocumentRequest extends FormRequest
             'document.folders.*.visible' => ['required', 'boolean:strict'],
             'document.folders.*.locked' => ['required', 'boolean:strict'],
             'document.folders.*.opacity' => ['required', 'numeric', 'between:0,1'],
+            // Which names the map shows (the editor's text/names.ts).
+            'document.names' => ['sometimes', 'array:byZoom,avoid,detail'],
+            'document.names.byZoom' => ['required_with:document.names', 'boolean:strict'],
+            'document.names.avoid' => ['required_with:document.names', 'boolean:strict'],
+            'document.names.detail' => ['required_with:document.names', 'numeric', 'between:1,4'],
             // How the map is printed as a globe (the editor's globe/guides.ts):
             // the print studio's own limits, since it is handed over as is.
             'document.globe' => ['sometimes', 'array:gores,offset,fit'],

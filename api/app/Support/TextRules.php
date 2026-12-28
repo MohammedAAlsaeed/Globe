@@ -121,6 +121,9 @@ final class TextRules
         if (array_key_exists('name', $text) && ! (is_string($text['name']) && mb_strlen($text['name']) <= 80)) {
             return 'A text name is at most 80 characters.';
         }
+        if (array_key_exists('rank', $text) && ! (is_int($text['rank']) && $text['rank'] >= 0 && $text['rank'] <= 5)) {
+            return 'Invalid name rank.';
+        }
         if (array_key_exists('styleId', $text) && ! ($text['styleId'] === null || (is_string($text['styleId']) && strlen($text['styleId']) <= 64))) {
             return 'Invalid text style.';
         }

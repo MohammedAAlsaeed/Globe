@@ -110,6 +110,7 @@ export function validText(v: Record<string, unknown>): boolean {
     (v.path === undefined || validPath(v.path)) &&
     (v.name === undefined ||
       (typeof v.name === "string" && v.name.length <= 80)) &&
+    (v.rank === undefined || (Number.isInteger(v.rank) && num(v.rank, 0, 5))) &&
     (v.styleId === undefined ||
       v.styleId === null ||
       (typeof v.styleId === "string" && v.styleId.length <= 64)) &&

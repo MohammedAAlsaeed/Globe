@@ -552,6 +552,16 @@ export interface TextPath {
   smooth: boolean;
 }
 
+export type NameRank = 0 | 1 | 2 | 3 | 4 | 5;
+/** Which names the map shows (./text/names). */
+export interface MMNames {
+  /** More ranks of names the closer the map is seen. */
+  byZoom: boolean;
+  /** Of names that overlap, only the more important one is drawn. */
+  avoid: boolean;
+  /** 1..4: how much sooner later ranks appear when zooming in. */
+  detail: number;
+}
 export interface MMText extends MMObjectBase, TextLook {
   kind: "text";
   text: string;
@@ -569,6 +579,9 @@ export interface MMText extends MMObjectBase, TextLook {
   name?: string;
   /** The library style it was made with (Reset returns to it). */
   styleId?: string | null;
+  /** How important a name is: 0 always shown, 1 first (continents, oceans) …
+   * 5 last (villages). Unset: from its style or size (./text/names). */
+  rank?: NameRank;
   /** Follows a stamp (a city's name moving with its city). */
   attach?: { to: string; dx: number; dy: number } | null;
 }
@@ -832,6 +845,8 @@ export interface MMProject {
   /** Bottom to top; a folder's layers are next to each other. */
   layers: MMLayer[];
   folders?: MMFolder[];
+  /** Unset: every name is shown. */
+  names?: MMNames;
   /** A world map whose left and right edges meet, as on a globe (the Earth
    * template): land decoration and depth shading flow across that seam, so
    * a printed globe shows no join. Unset = false. */
