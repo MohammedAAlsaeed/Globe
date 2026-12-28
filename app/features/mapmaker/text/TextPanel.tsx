@@ -34,6 +34,7 @@ import type {
   BlendMode,
   LineJoin,
   MMText,
+  NameRank,
   TextAlign,
   TextLook,
   TextPath,
@@ -52,6 +53,8 @@ import {
   type TextToolState,
 } from "./state";
 import { TextSample } from "./TextSample";
+import { NamesSection, type NamesControl } from "./NamesSection";
+import { NAME_RANKS } from "./names";
 
 type T = (k: string, opts?: Record<string, unknown>) => string;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -83,6 +86,11 @@ export interface TextActions {
   onDetach: () => void;
   /** The stamp it follows (its name), or null. */
   attachedTo: string | null;
+  /** The selected texts' importance: null automatic, undefined several. */
+  rank: NameRank | null | undefined;
+  /** What automatic comes to. */
+  autoRank: NameRank;
+  onRank: (rank: NameRank | null) => void;
 }
 
 const ALIGNS: { key: TextAlign; glyph: string; labelKey: string }[] = [
@@ -373,6 +381,7 @@ export function TextPanel({
   baseLook,
   shaped,
   actions,
+  names,
   library,
   t,
   mapWidthPx,
@@ -405,6 +414,7 @@ export function TextPanel({
   /** The selected text's (or the tool sample's) layout: warnings about fonts. */
   shaped: ShapedText | null;
   actions: TextActions | null;
+  names: NamesControl;
   library: TextLibrary;
   t: T;
   mapWidthPx: number;
@@ -604,6 +614,39 @@ export function TextPanel({
           )}
         </div>
       )}
+
+      {editing && actions && (
+        <label className="mm-ln-select">
+          <span>{t("nmRank")}</span>
+          <select
+            value={
+              actions.rank === undefined ? "mixed" : (actions.rank ?? "auto")
+            }
+            onChange={(e) =>
+              actions.onRank(
+                e.target.value === "auto"
+                  ? null
+                  : (Number(e.target.value) as NameRank),
+              )
+            }
+          >
+            {actions.rank === undefined && (
+              <option value="mixed" disabled>
+                {t("nmRankMixed")}
+              </option>
+            )}
+            <option value="auto">
+              {t("nmRankAuto", { rank: t(`nmRank_${actions.autoRank}`) })}
+            </option>
+            {NAME_RANKS.map((r) => (
+              <option key={r} value={r}>
+                {t(`nmRank_${r}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <NamesSection control={names} open={!editing} t={t} />
 
       {/* ---- styles ---- */}
       <Section title={t("txStyles")} open={!editing}>

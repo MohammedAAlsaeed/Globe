@@ -118,6 +118,7 @@ export const mapmakerEn = {
   hsBackground: "Changed the background",
   hsRenamed: "Renamed the map “{{name}}”",
   hsGlobe: "Changed the globe settings",
+  hsNames: "Changed which names show",
   hsChanged: "Changed the map",
   hsKind_stamp: "stamp",
   hsKind_text: "text",

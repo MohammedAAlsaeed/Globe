@@ -1950,6 +1950,7 @@
 .mm-icon-btn:disabled {
   opacity: 0.35;
 }
+.mm-object-row.unseen-name .mm-object-main,
 .mm-object-row.hidden-object .mm-object-main {
   opacity: 0.45;
 }
@@ -2830,6 +2831,15 @@ dialog.mm-export-dialog .mm-export-actions .export-button {
 }
 [dir="rtl"] .mm-tx-notes {
   padding: 6px 22px 6px 8px;
+}
+.mm-pill.mm-names-arrange {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mm-pill.mm-names-arrange svg {
+  flex: none;
 }
 .mm-tx-attached {
   display: flex;

@@ -188,6 +188,7 @@ export function describeChange(a: MMProject, b: MMProject): StepLabel {
   }
   if (a.background !== b.background) return label("hsBackground");
   if (a.name !== b.name) return label("hsRenamed", { name: b.name });
+  if (a.names !== b.names) return label("hsNames");
   if (a.globe !== b.globe) return label("hsGlobe");
   return label("hsChanged");
 }

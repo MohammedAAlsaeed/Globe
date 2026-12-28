@@ -262,6 +262,7 @@ import type {
   Point,
   MMStamp,
   MMText,
+  NameRank,
   ShapeLook,
   ShapeOp,
   ShapePart,
@@ -307,6 +308,13 @@ import {
 } from "./stamps/migrate";
 import { MapTextNode } from "./text/TextShape";
 import { TextPanel } from "./text/TextPanel";
+import {
+  arrangeNames,
+  autoRank,
+  DEFAULT_NAMES,
+  namesBeyond,
+  overlappedNames,
+} from "./text/names";
 import { InlineTextEditor } from "./text/InlineTextEditor";
 import {
   BUILTIN_TEXT_STYLES,
@@ -331,7 +339,13 @@ import {
   textTitle,
 } from "./text/objects";
 import { shapeText, neededFiles } from "./text/shape";
-import { loadFile, loadHarfBuzz, loadWebFont } from "./text/fontStore";
+import {
+  fontsVersion,
+  loadFile,
+  loadHarfBuzz,
+  loadWebFont,
+  onFontsChange,
+} from "./text/fontStore";
 import { flatten } from "./lines/geometry";
 import { STAMP_IMAGE, StampNode } from "./stamps/StampNode";
 import { StampCovers, type StampCoversHandle } from "./stamps/StampCovers";
@@ -395,6 +409,7 @@ const HINT_KEY: Record<Tool, string> = {
 // -----------------------------------------------------------------------------
 // Drawing limits & tuning
 // -----------------------------------------------------------------------------
+const NO_NAMES: ReadonlySet<string> = new Set();
 const MAX_OBJECTS_PER_LAYER = 3000,
   MAX_POLYGON_POINTS = 300,
   /** Clicking within this distance of a polygon's first vertex closes it. */
@@ -1196,6 +1211,27 @@ export function MapCreatorEditor({
     tileW = W / project.tileCols,
     tileH = H / project.tileRows;
 
+  // ---- Names: which are shown at this zoom (./text/names) ----
+  const names = project.names ?? DEFAULT_NAMES;
+  // Letters change size when their font arrives, and with them what overlaps.
+  const fonts = useSyncExternalStore(onFontsChange, fontsVersion, () => 0);
+  const namesOver = useMemo(
+    () =>
+      names.avoid
+        ? overlappedNames(project.layers, project.height / project.width)
+        : NO_NAMES,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [names.avoid, project.layers, project.height, project.width, fonts],
+  );
+  const namesFar = useMemo(
+    () =>
+      names.byZoom ? namesBeyond(project.layers, zoom, names.detail) : NO_NAMES,
+    [names.byZoom, names.detail, project.layers, zoom],
+  );
+  /** A name that isn't drawn now. The selected ones always are. */
+  const nameUnseen = (id: string) =>
+    (namesOver.has(id) || namesFar.has(id)) && !selectedIdSet.has(id);
+
   // ---- The globe (./globe): where the map's gores are cut, and checks ----
   const {
     view: globeView,
@@ -1387,8 +1423,12 @@ export function MapCreatorEditor({
     keydown: (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null,
         tag = target?.tagName;
+      // A switch isn't typed into: only Space is its own.
+      const isSwitch =
+        tag === "INPUT" && (target as HTMLInputElement).type === "checkbox";
+      if (isSwitch && e.code === "Space") return;
       if (
-        tag === "INPUT" ||
+        (tag === "INPUT" && !isSwitch) ||
         tag === "TEXTAREA" ||
         tag === "SELECT" ||
         target?.isContentEditable
@@ -1567,7 +1607,8 @@ export function MapCreatorEditor({
                   o.kind !== "paint" &&
                   o.kind !== "land" &&
                   !o.hidden &&
-                  !o.locked,
+                  !o.locked &&
+                  !nameUnseen(o.id),
               )
               .map((o) => o.id),
           );
@@ -4238,7 +4279,8 @@ export function MapCreatorEditor({
         if (o.kind === "paint" || o.kind === "land" || !pickable(o))
           return false; // raster-like, or locked/hidden
         const node = nodes.get(o.id);
-        if (!node) return false;
+        // (Names not shown at this zoom aren't caught either.)
+        if (!node || !node.visible()) return false;
         const r = node.getClientRect({ relativeTo: stage });
         return (
           r.x < x1 && r.x + r.width > x0 && r.y < y1 && r.y + r.height > y0
@@ -4836,6 +4878,50 @@ export function MapCreatorEditor({
       coalesce,
     );
   }
+  /** Gives the selected texts an importance (null: from their style or size). */
+  function rankTexts(rank: NameRank | null) {
+    const ids = new Set(selectedIds);
+    setProject((p) => ({
+      ...p,
+      updatedAt: Date.now(),
+      layers: p.layers.map((l) =>
+        l.objects.some((o) => o.kind === "text" && ids.has(o.id))
+          ? {
+              ...l,
+              objects: l.objects.map((o) => {
+                if (o.kind !== "text" || !ids.has(o.id)) return o;
+                const next = { ...o };
+                if (rank === null) delete next.rank;
+                else next.rank = rank;
+                return next;
+              }),
+            }
+          : l,
+      ),
+    }));
+  }
+  /** Moves overlapping names to free ground nearby, as one undo step. */
+  function findRoomForNames() {
+    const { moves, left } = arrangeNames(
+      project.layers,
+      project.height / project.width,
+    );
+    if (moves.size)
+      setProject((p) =>
+        applyObjectPatches(
+          p,
+          new Map(
+            [...moves].map(([id, patch]) => [id, () => patch as MMPatch]),
+          ),
+        ),
+      );
+    setNoticeOk(!left);
+    setNotice(
+      !moves.size && !left
+        ? t("nmNoOverlap")
+        : t(left ? "nmArrangedLeft" : "nmArranged", { n: moves.size, left }),
+    );
+  }
   /** Starts typing a new text at a point (map fractions). */
   function startTextDraft(at: Point) {
     setSelectedIds([]);
@@ -5120,6 +5206,8 @@ export function MapCreatorEditor({
       });
       node.setAttrs(attrs);
     };
+    // Names: every rank, whatever the zoom, without those that overlap.
+    const overlapped = namesInFull(stage, swap);
     // Not-yet-merged land edits: the full-res images already contain them.
     for (const n of stage.find(
       (x: Konva.Node) => x.name() === LAND_PENDING_NAME,
@@ -5213,7 +5301,9 @@ export function MapCreatorEditor({
         let mapLayer: MMLayer | undefined;
         for (const [id, n] of konvaLayersRef.current)
           if (n === layer) mapLayer = project.layers.find((l) => l.id === id);
-        const objects = mapLayer?.objects.filter((o) => !o.hidden) ?? [];
+        const objects =
+          mapLayer?.objects.filter((o) => !o.hidden && !overlapped.has(o.id)) ??
+          [];
         // A masked layer stays one picture: its mask clips its texts too.
         const masked = objects.some(
           (o) => o.kind === "shape" && o.fill.type === "mask",
@@ -5279,6 +5369,25 @@ export function MapCreatorEditor({
       for (const { node, attrs } of swapped.reverse()) node.setAttrs(attrs);
     }
   }
+  /** Shows the names a finished map has, through `set`: all but those that
+   *  overlap a more important one (returned). */
+  function namesInFull(
+    stage: Konva.Stage,
+    set: (node: Konva.Node, attrs: Konva.NodeConfig) => void,
+  ) {
+    // Worked out again: a capture has just loaded the last fonts.
+    const over = names.avoid
+      ? overlappedNames(project.layers, project.height / project.width)
+      : NO_NAMES;
+    if (names.avoid || names.byZoom)
+      for (const l of project.layers)
+        for (const o of l.objects) {
+          const node =
+            o.kind === "text" && !o.hidden ? findNode(stage, o.id) : null;
+          if (node) set(node, { visible: !over.has(o.id) });
+        }
+    return over;
+  }
   /** A small preview of the map for the gallery (editor chrome hidden). */
   async function captureThumbnail(): Promise<Blob | null> {
     const canvas = await captureMapCanvas(480);
@@ -5338,6 +5447,11 @@ export function MapCreatorEditor({
     // GPU land layers show only what's on screen: the whole layer, small.
     const k = Math.min(project.width / W, maxWidth / W),
       restore: (() => void)[] = [];
+    namesInFull(stage, (node, attrs) => {
+      const was = node.visible();
+      node.setAttrs(attrs);
+      restore.push(() => node.visible(was));
+    });
     for (const layer of project.layers) {
       if (!layer.visible || layer.role !== "land") continue;
       const node = findNode(stage, landImageId(layer.id)) as Konva.Image | null,
@@ -5907,6 +6021,11 @@ export function MapCreatorEditor({
         pickingStamp: attachPick === singleText.id,
         onDetach: () => patchTexts([singleText.id], () => ({ attach: null })),
         attachedTo: attachedStamp ? objectLabel(attachedStamp) : null,
+        rank: selectedTexts.every((o) => o.rank === selectedTexts[0].rank)
+          ? (selectedTexts[0].rank ?? null)
+          : undefined,
+        autoRank: autoRank(selectedTexts[0]),
+        onRank: rankTexts,
       }
     : textEditing
       ? {
@@ -5925,6 +6044,11 @@ export function MapCreatorEditor({
           pickingStamp: false,
           onDetach: () => {},
           attachedTo: null,
+          rank: selectedTexts.every((o) => o.rank === selectedTexts[0].rank)
+            ? (selectedTexts[0].rank ?? null)
+            : undefined,
+          autoRank: autoRank(selectedTexts[0]),
+          onRank: rankTexts,
         }
       : null;
   /** The text whose path is being reshaped (it must stay selected). */
@@ -6764,6 +6888,21 @@ export function MapCreatorEditor({
                 baseLook={textBase}
                 shaped={textShaped}
                 actions={textActions}
+                names={{
+                  names,
+                  onChange: (patch, coalesce) =>
+                    setProject(
+                      (p) => ({
+                        ...p,
+                        names: { ...DEFAULT_NAMES, ...p.names, ...patch },
+                        updatedAt: Date.now(),
+                      }),
+                      coalesce,
+                    ),
+                  beyond: namesFar.size,
+                  overlapped: namesOver.size,
+                  onArrange: findRoomForNames,
+                }}
                 library={{
                   signedIn: !!user,
                   own: textLib.own,
@@ -7513,6 +7652,9 @@ export function MapCreatorEditor({
                                   opacity={o.opacity}
                                   globalCompositeOperation={blendOp(o.blend)}
                                   editing={textEdit?.id === o.id}
+                                  visible={
+                                    textEdit?.id === o.id || !nameUnseen(o.id)
+                                  }
                                 />
                               );
                             })}
@@ -8191,7 +8333,8 @@ export function MapCreatorEditor({
                     {objectRows.map(({ layer, o }) => (
                       <div
                         key={o.id}
-                        className={`mm-object-row ${selectedIdSet.has(o.id) ? "selected" : ""} ${o.hidden ? "hidden-object" : ""}`}
+                        className={`mm-object-row ${selectedIdSet.has(o.id) ? "selected" : ""} ${o.hidden ? "hidden-object" : ""} ${nameUnseen(o.id) ? "unseen-name" : ""}`}
+                        title={nameUnseen(o.id) ? t("nmNotShown") : undefined}
                       >
                         <button
                           className="mm-object-main"

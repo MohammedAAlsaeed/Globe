@@ -117,6 +117,7 @@ export const mapmakerAr: typeof mapmakerEn = {
   hsBackground: "تغيير الخلفية",
   hsRenamed: "تسمية الخريطة «{{name}}»",
   hsGlobe: "تغيير إعدادات الكرة",
+  hsNames: "تغيير ظهور الأسماء",
   hsChanged: "تعديل الخريطة",
   hsKind_stamp: "ختم",
   hsKind_text: "نص",
