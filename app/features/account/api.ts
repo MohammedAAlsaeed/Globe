@@ -354,6 +354,11 @@ export interface StampFavoritesRecord {
   /** When they last changed (ms), on whichever device. */
   updated_at: number;
 }
+/** A person's collections: named lists of stamp sets. */
+export interface StampCollectionsRecord {
+  items: { id: string; name: string; sets: string[] }[];
+  updated_at: number;
+}
 export const stamps = {
   /** Every stamp pack the person (or a guest) can see, with previews. */
   library: () =>
@@ -367,6 +372,17 @@ export const stamps = {
       .put<One<StampFavoritesRecord>>("auth/me/stamp-favorites", {
         items: f.items,
         updated_at: f.updated_at,
+      })
+      .then((r) => r.data),
+  collections: () =>
+    api
+      .get<One<StampCollectionsRecord>>("auth/me/stamp-collections")
+      .then((r) => r.data),
+  saveCollections: (c: StampCollectionsRecord) =>
+    api
+      .put<One<StampCollectionsRecord>>("auth/me/stamp-collections", {
+        items: c.items,
+        updated_at: c.updated_at,
       })
       .then((r) => r.data),
 };

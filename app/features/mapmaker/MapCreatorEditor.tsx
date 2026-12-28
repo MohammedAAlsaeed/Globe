@@ -285,6 +285,9 @@ import {
   syncStampFavorites,
 } from "./stamps/stampLooks";
 import type { StampChoice } from "./stamps/stampCatalog";
+import { importPack } from "./stamps/packIO";
+import { replaceTargets, type ReplaceScope } from "./stamps/replace";
+import { noteRecent, syncCollections } from "./stamps/shelf";
 import { clearLibrary, loadLibrary, resolvePlaced } from "./stamps/remote";
 import { uploadStamps } from "./stamps/upload";
 import {
@@ -1097,6 +1100,7 @@ export function MapCreatorEditor({
     if (user === null) clearLibrary();
     void loadLibrary();
     void syncStampFavorites(!!user);
+    void syncCollections(user?.id ?? null);
   }, [user]);
   // This map's stamps: "Recently used" and the catalog's "Used in this map".
   const stampSetsVersion = useSyncExternalStore(
@@ -1691,20 +1695,10 @@ export function MapCreatorEditor({
         setStampCatalog("pick");
         return;
       }
-      if (
-        tool === "stamp" &&
-        !smart.kind &&
-        (is("stamp.nextVariant") || is("stamp.prevVariant"))
-      ) {
-        const n = stampSet(stampTool.set)?.assets.length ?? 1;
-        if (n > 1) {
+      if (is("stamp.nextVariant") || is("stamp.prevVariant")) {
+        if (stampVariants() > 1) {
           e.preventDefault();
-          const step = is("stamp.nextVariant") ? 1 : -1;
-          setStampTool((st) => ({
-            ...st,
-            randomVariant: false,
-            variant: ((st.randomVariant ? -step : st.variant) + step + n) % n,
-          }));
+          stepVariant(is("stamp.nextVariant") ? 1 : -1);
           return;
         }
       }
@@ -2037,6 +2031,12 @@ export function MapCreatorEditor({
       ),
     );
     if (select) setSelectedIds(list.map((o) => o.id));
+    noteRecent(
+      list.flatMap((o) => {
+        const set = setOfAsset(o.asset);
+        return set && !set.hidden ? [set.id] : [];
+      }),
+    );
   }
   /** applyObjectPatches for changes that move things: stamps that end up
    * above or below others go behind or in front of them. */
@@ -3398,10 +3398,14 @@ export function MapCreatorEditor({
   // Tools come first, then the view (see ./controls → wheelAction):
   //   Shift + wheel        resize stamps (placing, or the selected ones)
   //   Alt + wheel          turn them
-  //   Ctrl/⌘ + wheel       zoom the map — or turn stamps, by preference
+  //   Ctrl/⌘ + wheel       zoom the map — or turn stamps, by preference;
+  //                        a mouse's, while placing a stamp that has several
+  //                        variants, goes through them (its plain wheel zooms)
   //   wheel                zoom (a mouse) or move the view (a trackpad's two
   //                        fingers; pinching zooms) — guessed, or as set
-  const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {}),
+    /** When the wheel last changed the variant (a fast wheel sends many). */
+    variantWheelRef = useRef(0);
   useLayoutEffect(() => {
     wheelRef.current = (e: WheelEvent) => {
       const mod = e.ctrlKey || e.metaKey,
@@ -3419,11 +3423,22 @@ export function MapCreatorEditor({
         return;
       }
       e.preventDefault();
-      const kind =
-        ctl.wheel === "auto"
-          ? classifyWheel(e, wheelMemoryRef.current)
-          : ctl.wheel;
+      const guess = classifyWheel(e, wheelMemoryRef.current),
+        kind = ctl.wheel === "auto" ? guess : ctl.wheel;
       wheelMemoryRef.current = { kind, time: e.timeStamp };
+      // Pinching a trackpad says Ctrl too, and always zooms.
+      if (
+        mod &&
+        d &&
+        guess === "mouse" &&
+        kind === "mouse" &&
+        stampVariants() > 1
+      ) {
+        if (e.timeStamp - variantWheelRef.current < 80) return;
+        variantWheelRef.current = e.timeStamp;
+        stepVariant(d > 0 ? 1 : -1);
+        return;
+      }
       const action = wheelAction(e, kind, ctl);
       if (action.kind === "pan") nav.panBy(action.dx, action.dy);
       else
@@ -3517,6 +3532,20 @@ export function MapCreatorEditor({
         : null,
     [tool, smart.kind, stampTool, stampDraw],
   );
+  /** How many variants the stamp being placed has (0: none is). */
+  const stampVariants = () =>
+    nextStamp ? (stampSet(stampTool.set)?.assets.length ?? 0) : 0;
+  /** On to another variant, from the one under the pointer. */
+  function stepVariant(by: 1 | -1) {
+    const assets = stampSet(stampTool.set)?.assets ?? [],
+      shown = nextStamp ? assets.indexOf(nextStamp.asset) : -1,
+      n = assets.length;
+    setStampTool((st) => ({
+      ...st,
+      randomVariant: false,
+      variant: ((st.randomVariant ? shown : st.variant) + by + n) % n,
+    }));
+  }
   // ---- Smart brushes (./smart): forest, mountains, town ----
   /** Everything the stroke makes, in map-width units (see ./smart/generate). */
   function makeSmart(
@@ -3749,18 +3778,25 @@ export function MapCreatorEditor({
     );
   }
 
+  const stampsToReplace = (scope: ReplaceScope) =>
+    replaceTargets(
+      project.layers,
+      new Set(selectedStamps.map((o) => o.id)),
+      scope,
+    );
   /**
-   * The selected stamps become another stamp (Replace, from the catalog):
-   * each keeps where it stands, its size, turn, flips, opacity and place in
+   * The selected stamps — or every similar one, by `scope` — become another
+   * stamp (Replace, from the catalog): each keeps where it stands, its size, turn, flips, opacity and place in
    * the layer; the rest of its look is the new stamp's own. A Stamp Set
    * (variant null) gives each a random variant.
    */
-  function replaceSelectedStamps(choice: StampChoice) {
-    const set = stampSet(choice.set);
-    if (!set || set.locked || !selectedStamps.length) return;
+  function replaceSelectedStamps(choice: StampChoice, scope: ReplaceScope) {
+    const set = stampSet(choice.set),
+      targets = stampsToReplace(scope);
+    if (!set || set.locked || !targets.length) return;
     const factory = stampFactoryLook(set),
       assets = new Map(
-        selectedStamps.map((o) => [
+        targets.map((o) => [
           o.id,
           set.assets[
             choice.variant ?? Math.floor(Math.random() * set.assets.length)
@@ -3771,7 +3807,7 @@ export function MapCreatorEditor({
       applyObjectPatches(
         p,
         new Map(
-          selectedStamps.map((o) => [
+          targets.map((o) => [
             o.id,
             (cur: MMObject) =>
               cur.kind === "stamp"
@@ -6890,10 +6926,23 @@ export function MapCreatorEditor({
                   busy: stampUpload.busy,
                   error: stampUpload.error,
                   onUpload: (files, asSet) => uploadOwnStamps(files, asSet),
+                  onImport: async (file) => {
+                    await importPack(file, !!user);
+                    if (user) void refreshUser();
+                  },
                 }}
                 catalog={stampCatalog}
                 onCatalog={setStampCatalog}
                 onReplace={replaceSelectedStamps}
+                similar={
+                  stampCatalog === "replace"
+                    ? {
+                        selected: stampsToReplace("selected").length,
+                        layer: stampsToReplace("layer").length,
+                        map: stampsToReplace("map").length,
+                      }
+                    : undefined
+                }
                 smart={{
                   state: smart,
                   onChange: setSmart,

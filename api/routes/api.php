@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\MapThumbnailController;
 use App\Http\Controllers\Api\V1\PlanController;
 use App\Http\Controllers\Api\V1\PreferencesController;
 use App\Http\Controllers\Api\V1\ShapeStyleController;
+use App\Http\Controllers\Api\V1\StampCollectionsController;
 use App\Http\Controllers\Api\V1\StampFavoritesController;
 use App\Http\Controllers\Api\V1\StampLibraryController;
 use App\Http\Controllers\Api\V1\SystemController;
@@ -57,6 +58,8 @@ Route::prefix('auth')->group(function () {
         Route::put('me/texture-favorites', [TextureFavoritesController::class, 'update'])->middleware('throttle:api');
         Route::get('me/stamp-favorites', [StampFavoritesController::class, 'show']);
         Route::put('me/stamp-favorites', [StampFavoritesController::class, 'update'])->middleware('throttle:api');
+        Route::get('me/stamp-collections', [StampCollectionsController::class, 'show']);
+        Route::put('me/stamp-collections', [StampCollectionsController::class, 'update'])->middleware('throttle:api');
         Route::post('logout', [SessionController::class, 'logout']);
         Route::post('email/verification-notification', [EmailVerificationController::class, 'send'])
             ->middleware('throttle:6,1');

@@ -1826,6 +1826,18 @@
 }
 
 /* ---- The Stamp Catalog (the Texture Catalog's frame, see .mm-txc) ---------- */
+.mm-stc.mm-txc {
+  /* Its rows come and go (filters, an import): the body takes the rest. */
+  display: flex;
+  flex-direction: column;
+}
+.mm-stc .mm-txc-head {
+  flex-wrap: wrap;
+}
+.mm-stc .mm-txc-body {
+  flex: 1;
+  min-height: 0;
+}
 .mm-stc .mm-txc-group {
   /* Off-screen groups aren't laid out: thousands of stamps stay quick. */
   content-visibility: auto;
@@ -1901,6 +1913,110 @@
   width: 80%;
   height: 80%;
   object-fit: contain;
+}
+.mm-st-variant.shown {
+  border-color: rgba(224, 164, 88, 0.6);
+}
+/* The person's shelf: recently used, favourites, collections. */
+.mm-stc-shelf {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--mm-border);
+}
+.mm-stc-shelf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 2px;
+  font-size: 12px;
+}
+.mm-txc-tree .mm-stc-shelf-head button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+}
+.mm-stc-shelf .mm-txc-empty-note {
+  margin: 0;
+  padding-inline-start: 8px;
+}
+.mm-stc-name {
+  display: flex;
+  gap: 4px;
+  padding: 3px 0;
+}
+.mm-shell .mm-stc-name input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: 12px;
+}
+.mm-stc-name button,
+.mm-txc-tree .mm-stc-name button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--mm-accent);
+  color: #15181c;
+}
+.mm-stc-name button:disabled {
+  opacity: 0.4;
+}
+.mm-stc-bar,
+.mm-stc-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.mm-stc-bar > b {
+  margin-inline-end: auto;
+  font-size: 14px;
+}
+.mm-stc-bar .mm-stc-name {
+  flex: 1;
+}
+.mm-stc-bar .mm-pill,
+.mm-stc-import .mm-pill,
+.mm-stc-picker .mm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mm-stc-bar .mm-pill.danger {
+  border-color: #d9685a;
+  color: #f0a79d;
+}
+.mm-stc-import {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--mm-border);
+  background: rgba(224, 164, 88, 0.1);
+}
+.mm-stc-import.warn {
+  background: rgba(217, 104, 90, 0.16);
+}
+.mm-stc-import > span {
+  margin-inline-end: auto;
+}
+.mm-stc-picker {
+  display: grid;
+  gap: 5px;
+}
+.mm-stc-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mm-stc-scope button {
+  padding-inline: 10px;
+  white-space: nowrap;
 }
 .mm-stc-variants {
   display: flex;
@@ -3728,6 +3844,7 @@ dialog.mm-ct-dialog {
 }
 .mm-txc-search {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3742,6 +3859,7 @@ dialog.mm-ct-dialog {
 }
 .mm-shell .mm-txc-search input {
   flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   padding: 8px 0;

@@ -49,7 +49,7 @@ export const controlsEn = {
   ctMiddle_none: "Nothing",
   ctSpacePan: "Space + drag moves the view",
   ctCtrlWheel: "Ctrl/⌘ + wheel with stamps",
-  ctCtrlWheel_zoom: "Zooms the map",
+  ctCtrlWheel_zoom: "Changes the variant while placing, else zooms",
   ctCtrlWheel_rotate: "Turns the stamps",
 
   // ---- touch & pen ----
@@ -200,7 +200,7 @@ export const controlsAr: typeof controlsEn = {
   ctMiddle_none: "لا شيء",
   ctSpacePan: "المسافة مع السحب تحرّك العرض",
   ctCtrlWheel: "Ctrl/⌘ مع العجلة مع المجسمات",
-  ctCtrlWheel_zoom: "يكبّر الخريطة",
+  ctCtrlWheel_zoom: "يبدّل شكل الختم أثناء وضعه، وإلا يكبّر الخريطة",
   ctCtrlWheel_rotate: "يدير المجسمات",
 
   ctTouchHeading: "اللمس",

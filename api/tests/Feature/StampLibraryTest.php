@@ -117,4 +117,32 @@ class StampLibraryTest extends TestCase
             'items' => array_fill(0, 61, $this->favorite()), 'updated_at' => 1,
         ])->assertUnprocessable();
     }
+
+    public function test_collections_follow_the_account(): void
+    {
+        $url = '/api/v1/auth/me/stamp-collections';
+        $this->getJson($url)->assertUnauthorized();
+        $user = User::factory()->create();
+        $this->actingAs($user)->getJson($url)
+            ->assertOk()->assertJsonPath('data.items', [])->assertJsonPath('data.updated_at', 0);
+
+        $desert = ['id' => 'c1', 'name' => 'خريطة الصحراء', 'sets' => ['id-dunes', 's:01JC0000000000000000000000:forts', 'id-dunes']];
+        $empty = ['id' => 'c2', 'name' => 'Later', 'sets' => []];
+        $this->putJson($url, ['items' => [$desert, $empty], 'updated_at' => 1700000000000])->assertOk();
+        $saved = $this->getJson($url)->json('data');
+        $this->assertSame(1700000000000, $saved['updated_at']);
+        $this->assertSame('خريطة الصحراء', $saved['items'][0]['name']);
+        $this->assertSame(['id-dunes', 's:01JC0000000000000000000000:forts'], $saved['items'][0]['sets']);
+        $this->assertSame([], $saved['items'][1]['sets']);
+
+        foreach ([
+            'no name' => [['id' => 'c1', 'name' => '', 'sets' => []]],
+            'a bad set' => [['id' => 'c1', 'name' => 'A', 'sets' => ['a set with spaces']]],
+            'one id twice' => [$desert, $desert],
+            'too many' => array_map(fn (int $i) => ['id' => "c{$i}", 'name' => 'A', 'sets' => []], range(0, 40)),
+        ] as $case => $items) {
+            $this->putJson($url, ['items' => $items, 'updated_at' => 1])->assertUnprocessable();
+        }
+        $this->putJson($url, ['items' => [], 'updated_at' => 1700000000001])->assertOk()->assertJsonPath('data.items', []);
+    }
 }

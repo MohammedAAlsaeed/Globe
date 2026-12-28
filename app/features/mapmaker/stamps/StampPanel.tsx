@@ -43,6 +43,7 @@ import {
 } from "./catalog";
 import { DEFAULT_SHADOW, preloadStamps } from "./render";
 import { useContentControls } from "../contentControls";
+import { useControls } from "../controls";
 import {
   STAMP_TOOL_DEFAULTS,
   applyLookEntry,
@@ -54,6 +55,7 @@ import {
 } from "./state";
 import { StampCatalog } from "./StampCatalogView";
 import type { StampChoice } from "./stampCatalog";
+import type { ReplaceScope } from "./replace";
 import { idrisiGroupLabel } from "./idrisi";
 import { StampThumb } from "./StampThumb";
 import {
@@ -126,6 +128,8 @@ export interface StampUploads {
   error: string | null;
   /** Uploads to My stamps; the error message, or null when it worked. */
   onUpload: (files: File[], asSet: boolean) => Promise<string | null>;
+  /** Imports a pack file (see ./packIO, which keeps how it is going). */
+  onImport: (file: File) => Promise<void>;
 }
 
 export function setLabel(t: T, s: StampSet) {
@@ -221,6 +225,7 @@ export function StampPanel({
   catalog,
   onCatalog,
   onReplace,
+  similar,
   smart,
 }: {
   state: StampToolState;
@@ -251,7 +256,9 @@ export function StampPanel({
   catalog: "pick" | "replace" | null;
   onCatalog: (mode: "pick" | "replace" | null) => void;
   /** The selected stamps become this stamp (see the editor). */
-  onReplace: (choice: StampChoice) => void;
+  onReplace: (choice: StampChoice, scope: ReplaceScope) => void;
+  /** How many stamps each scope of a replacement would change. */
+  similar?: Record<ReplaceScope, number>;
   /** The smart brushes (forest, mountains, town). */
   smart: SmartControl;
 }) {
@@ -282,6 +289,8 @@ export function StampPanel({
   /** What the open catalog is choosing for a smart brush. */
   const [mixTarget, setMixTarget] = useState<MixTarget>("main");
   const brushing = !editing && smart.state.kind !== null;
+  /** Ctrl + wheel over the map goes through the variants (see the editor). */
+  const wheelTurns = useControls().ctrlWheel === "zoom";
   const placement = PLACEMENTS.find((p) => p.key === s.placement)!;
 
   /** How a set would be placed now: as it is (or was last) used, else its own look. */
@@ -310,8 +319,8 @@ export function StampPanel({
     if (target && !target.locked)
       onChange(applyLookEntry(s, target, e, keepRandom));
   };
-  function picked(choice: StampChoice) {
-    if (catalog === "replace") return onReplace(choice);
+  function picked(choice: StampChoice, scope: ReplaceScope) {
+    if (catalog === "replace") return onReplace(choice, scope);
     const target = stampSet(choice.set);
     if (!target) return;
     const { state: b, onChange: change } = smart;
@@ -459,6 +468,9 @@ export function StampPanel({
                 </button>
               ))}
             </div>
+          )}
+          {set && set.assets.length > 1 && wheelTurns && (
+            <p className="mm-bp-hint">{t("stcWheelHint")}</p>
           )}
 
           {usage.recent.length > 0 && (
@@ -960,6 +972,7 @@ export function StampPanel({
           look={lookFor}
           mode={catalog}
           uploads={uploads}
+          similar={similar}
           onPick={picked}
           onClose={() => {
             setMixTarget("main");

@@ -22,6 +22,13 @@ import type {
   Creator,
 } from "../brush/textureCatalog";
 import { indexFor } from "../brush/textureSearch";
+import {
+  cultureLabel,
+  environmentLabel,
+  stampFacets,
+  type Culture,
+  type Environment,
+} from "./facets";
 import { IDRISI_GROUPS, idrisiGroupLabel } from "./idrisi";
 import { STAMP_CATEGORIES, type StampCategory, type StampSet } from "./catalog";
 
@@ -37,6 +44,9 @@ export interface CatalogStamp extends CatalogItem {
   variants: { key: string; name?: string }[];
   /** Above the plan: a preview only. */
   locked: boolean;
+  /** The environments and civilizations it suits (see ./facets). */
+  environments: Environment[];
+  cultures: Culture[];
 }
 
 /** Built-in styles (labels: stcStyle_<key>). */
@@ -112,6 +122,7 @@ export function catalogStamps(
     const builtin = isBuiltinSet(s),
       creator: Creator = builtin ? "atelier" : (s.creator ?? "official"),
       tags = [...new Set(s.tags)],
+      facets = stampFacets(s),
       catLabel = STAMP_CATEGORIES.find((c) => c.key === s.category)?.labelKey;
     return {
       id: s.id,
@@ -124,6 +135,7 @@ export function catalogStamps(
       tags,
       createdAt: s.createdAt ?? 0,
       locked: !!s.locked,
+      ...facets,
       variants: s.assets.map((key, i) => ({
         key,
         ...(s.variantNames?.[i] ? { name: s.variantNames[i] } : {}),
@@ -144,6 +156,8 @@ export function catalogStamps(
           s.style ?? "",
           s.category,
           ...(catLabel ? names(catLabel) : []),
+          ...facets.environments.flatMap((e) => names(environmentLabel(e))),
+          ...facets.cultures.flatMap((c) => names(cultureLabel(c))),
         ],
       }),
     };
