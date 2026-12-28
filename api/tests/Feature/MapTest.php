@@ -254,6 +254,28 @@ class MapTest extends TestCase
         Storage::disk('s3')->assertExists(Map::find($map['id'])->thumbnail_path);
     }
 
+    public function test_layer_folders_are_kept_and_checked(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $folder = ['id' => 'f1', 'name' => 'اليابسة', 'visible' => true, 'locked' => false, 'opacity' => 0.5];
+        $layer = fn (int $i) => ['id' => "l$i", 'name' => "L$i", 'folder' => 'f1', 'visible' => true, 'locked' => false, 'opacity' => 1, 'objects' => []];
+        $save = fn (array $folders, int $layers = 100) => $this->postJson('/api/v1/maps', [
+            'name' => 'Folders', 'width' => 512, 'height' => 512,
+            'document' => ['id' => 'x', 'name' => 'Folders', 'layers' => array_map($layer, range(1, $layers)), 'folders' => $folders],
+        ]);
+
+        $id = $save([$folder, ['id' => 'f2', 'name' => '', 'parent' => 'f1', 'above' => null] + $folder])
+            ->assertCreated()->json('data.id');
+        $this->getJson("/api/v1/maps/$id")->assertOk()
+            ->assertJsonPath('document.folders.0', $folder)
+            ->assertJsonPath('document.folders.1.parent', 'f1')
+            ->assertJsonPath('document.layers.99.folder', 'f1');
+
+        $save([$folder], 101)->assertJsonValidationErrors(['document.layers']);
+        $save([$folder, $folder])->assertJsonValidationErrors(['document.folders.0.id']);
+        $save([['opacity' => 3] + $folder])->assertJsonValidationErrors(['document.folders.0.opacity']);
+    }
+
     public function test_a_map_is_duplicated_with_its_document_and_preview(): void
     {
         $user = User::factory()->create();

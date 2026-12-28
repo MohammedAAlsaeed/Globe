@@ -777,6 +777,8 @@ export interface MMLayer {
   opacity: number;
   objects: MMObject[];
   role?: LayerRole;
+  /** The folder it is in (unset: none). See ./layers/folders. */
+  folder?: string;
   /** Land layers: coastline settings (unset = defaults). */
   coast?: CoastEffect;
   /** Land layers: base texture (unset = defaults). */
@@ -786,6 +788,21 @@ export interface MMLayer {
   /** How the whole layer mixes with the layers below it (unset = normal).
    * When set, it replaces its stamps' own blend modes. */
   blend?: BlendMode;
+}
+
+/** A folder of layers and other folders. Its eye, lock and opacity act on
+ * everything in it, on top of each layer's own. */
+export interface MMFolder {
+  id: string;
+  name: string;
+  /** The folder it is in (unset: none). */
+  parent?: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  /** Only while no layer is in it: the layer just beneath it (null: none),
+   * so an empty folder keeps its place. */
+  above?: string | null;
 }
 
 export type ResolutionTier = "low" | "medium" | "high" | "ultra";
@@ -812,7 +829,9 @@ export interface MMProject {
   aspect: AspectPreset;
   background: string;
   snapToGrid: boolean;
+  /** Bottom to top; a folder's layers are next to each other. */
   layers: MMLayer[];
+  folders?: MMFolder[];
   /** A world map whose left and right edges meet, as on a globe (the Earth
    * template): land decoration and depth shading flow across that seam, so
    * a printed globe shows no join. Unset = false. */

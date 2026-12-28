@@ -8,7 +8,7 @@
  * comparison only walks the layers and objects that are new objects, and
  * each pair is worked out once (cached on the later snapshot).
  */
-import type { MMLayer, MMObject, MMProject } from "../types";
+import type { MMFolder, MMLayer, MMObject, MMProject } from "../types";
 
 export interface StepLabel {
   /** i18n key (hs*). */
@@ -68,8 +68,42 @@ const label = (key: string, vars: StepLabel["vars"] = {}): StepLabel => ({
   vars,
 });
 
+/** What a step did to the folders themselves (null: only to their layers). */
+function describeFolders(a: MMFolder[], b: MMFolder[]): StepLabel | null {
+  const before = new Map(a.map((f) => [f.id, f])),
+    after = new Set(b.map((f) => f.id)),
+    added = b.find((f) => !before.has(f.id)),
+    removed = a.filter((f) => !after.has(f.id));
+  if (added) return label("hsFolderAdded", { name: added.name });
+  // Folders inside it went with it: the outermost is the one removed.
+  const gone = new Set(removed.map((f) => f.id)),
+    outer = removed.find((f) => !f.parent || !gone.has(f.parent));
+  if (outer) return label("hsFolderRemoved", { name: outer.name });
+  for (const f of b) {
+    const old = before.get(f.id)!;
+    if (old === f) continue;
+    if (old.name !== f.name) return label("hsFolderRenamed", { name: f.name });
+    if (old.visible !== f.visible)
+      return label(f.visible ? "hsFolderShown" : "hsFolderHidden", {
+        name: f.name,
+      });
+    if (old.locked !== f.locked)
+      return label(f.locked ? "hsFolderLocked" : "hsFolderUnlocked", {
+        name: f.name,
+      });
+    if (old.opacity !== f.opacity)
+      return label("hsFolderChanged", { name: f.name });
+    if (old.parent !== f.parent) return label("hsLayersOrdered");
+  }
+  return null;
+}
+
 /** What the step from `a` to `b` did. */
 export function describeChange(a: MMProject, b: MMProject): StepLabel {
+  if (a.folders !== b.folders) {
+    const step = describeFolders(a.folders ?? [], b.folders ?? []);
+    if (step) return step;
+  }
   if (a.layers !== b.layers) {
     const before = new Map(a.layers.map((l) => [l.id, l])),
       after = new Map(b.layers.map((l) => [l.id, l])),
@@ -136,6 +170,7 @@ export function describeChange(a: MMProject, b: MMProject): StepLabel {
     const changed = changedB[0];
     if (changed) {
       const old = before.get(changed.id)!;
+      if (old.folder !== changed.folder) return label("hsLayersOrdered");
       if (old.name !== changed.name)
         return label("hsLayerRenamed", { name: changed.name });
       if (old.visible !== changed.visible)

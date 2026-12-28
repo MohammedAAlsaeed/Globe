@@ -15,6 +15,7 @@ import { validLine } from "./lines/validate";
 import { validText } from "./text/validate";
 import { validShape } from "./shapes/validate";
 import { validGlobe } from "./globe/guides";
+import { MAX_FOLDERS, MAX_LAYERS } from "./layers/folders";
 
 const finite = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -328,6 +329,32 @@ function validObject(o: unknown): o is MMObject {
   return false;
 }
 
+const shortId = (v: unknown) =>
+  typeof v === "string" && v.length > 0 && v.length <= 64;
+/** Folders that don't exist or go round are put right when the map opens
+ * (normalizeFolders). */
+function validFolder(v: unknown) {
+  return (
+    rec(v) &&
+    shortId(v.id) &&
+    typeof v.name === "string" &&
+    v.name.length <= 60 &&
+    (v.parent === undefined || shortId(v.parent)) &&
+    (v.above === undefined || v.above === null || shortId(v.above)) &&
+    bool(v.visible) &&
+    bool(v.locked) &&
+    finite(v.opacity, 0, 1)
+  );
+}
+function validFolders(v: unknown) {
+  return (
+    Array.isArray(v) &&
+    v.length <= MAX_FOLDERS &&
+    v.every(validFolder) &&
+    new Set(v.map((f) => f.id)).size === v.length
+  );
+}
+
 function validLayer(l: unknown): l is MMLayer {
   if (!l || typeof l !== "object") return false;
   const layer = l as Record<string, unknown>;
@@ -335,6 +362,7 @@ function validLayer(l: unknown): l is MMLayer {
     typeof layer.id === "string" &&
     typeof layer.name === "string" &&
     layer.name.length <= 60 &&
+    (layer.folder === undefined || shortId(layer.folder)) &&
     typeof layer.visible === "boolean" &&
     typeof layer.locked === "boolean" &&
     finite(layer.opacity, 0, 1) &&
@@ -370,7 +398,8 @@ export function validateProject(value: unknown): MMProject {
     (p.globe !== undefined && !validGlobe(p.globe)) ||
     !Array.isArray(p.layers) ||
     p.layers.length === 0 ||
-    p.layers.length > 40 ||
+    p.layers.length > MAX_LAYERS ||
+    (p.folders !== undefined && !validFolders(p.folders)) ||
     !p.layers.every(validLayer)
   )
     throw new Error("invalidProject");

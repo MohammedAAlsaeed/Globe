@@ -165,7 +165,28 @@ import {
   withPrim,
 } from "./shapes/geometry";
 import { shapeReach } from "./shapes/render";
-import { createLayer, pushRecent, resolutionBadge } from "./domain";
+import {
+  createFolder,
+  createLayer,
+  pushRecent,
+  resolutionBadge,
+} from "./domain";
+import {
+  addFolderTo,
+  addLayerTo,
+  dissolveFolder,
+  layerPixelRatio,
+  MAX_FOLDERS,
+  MAX_LAYERS,
+  moveNode,
+  moveToBottom,
+  normalizeFolders,
+  patchFolder,
+  removeNode,
+  stepNode,
+  withFolders,
+} from "./layers/folders";
+import { LayerTree } from "./layers/LayerTree";
 import { useHistory } from "./hooks/useHistory";
 import { useWindowKeys } from "./hooks/useWindowKeys";
 import { useStoredState } from "./hooks/useStoredState";
@@ -374,8 +395,7 @@ const HINT_KEY: Record<Tool, string> = {
 // -----------------------------------------------------------------------------
 // Drawing limits & tuning
 // -----------------------------------------------------------------------------
-const MAX_LAYERS = 20,
-  MAX_OBJECTS_PER_LAYER = 3000,
+const MAX_OBJECTS_PER_LAYER = 3000,
   MAX_POLYGON_POINTS = 300,
   /** Clicking within this distance of a polygon's first vertex closes it. */
   REGION_CLOSE_PX = 10,
@@ -566,7 +586,7 @@ export function MapCreatorEditor({
   // ---- Project state (undo/redo history) ----------------------------------
   // Maps saved before the Stamp Tool open with their icons as stamps.
   const [migratedInitial] = useState(() =>
-    migrateProject(initial, measureGeorgia),
+    normalizeFolders(migrateProject(initial, measureGeorgia)),
   );
   /** The preview that follows the pointer while placing stamps. */
   const stampGhostRef = useRef<Konva.Group>(null);
@@ -575,7 +595,7 @@ export function MapCreatorEditor({
    * pointer leaves it, so it doesn't seem to change what was placed. */
   const stampRestRef = useRef<StagePoint | null>(null);
   const {
-    project,
+    project: doc,
     updateProject,
     undo,
     redo,
@@ -586,6 +606,10 @@ export function MapCreatorEditor({
     future: historyFuture,
     jumpTo: jumpToStep,
   } = useHistory(migratedInitial);
+  /** The map as drawn and edited: `doc` with each layer hidden, locked and
+   * faded by its folders. What is saved, exported as a file or kept in the
+   * history is always `doc`. */
+  const project = useMemo(() => withFolders(doc), [doc]);
   /** Every change goes through here: texts attached to a stamp follow it.
    * `coalesce` merges changes with the same key into one undo step. */
   const setProject = useCallback(
@@ -609,6 +633,8 @@ export function MapCreatorEditor({
   const [activeLayerId, setActiveLayerId] = useState(
     initial.layers[initial.layers.length - 1]?.id ?? "",
   );
+  /** The folder picked in the Layers tab (new layers go into it). */
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [panelTab, setPanelTab] = useState<"objects" | "layers" | "history">(
@@ -800,6 +826,9 @@ export function MapCreatorEditor({
   const active =
     project.layers.find((l) => l.id === activeLayerId) ??
     project.layers[project.layers.length - 1];
+  /** The active layer's own opacity, without its folders'. */
+  const ownOpacity = doc.layers.find((l) => l.id === active?.id)?.opacity ?? 1;
+  const activeFolder = doc.folders?.find((f) => f.id === activeFolderId);
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedLayer = project.layers.find((l) =>
     l.objects.some((o) => selectedIdSet.has(o.id)),
@@ -954,13 +983,13 @@ export function MapCreatorEditor({
   }, []);
   const lastLocalBinding = useRef(cloud);
   useEffect(() => {
-    pendingLocal.current = { ...project, id: cloud?.id ?? project.id, cloud };
+    pendingLocal.current = { ...doc, id: cloud?.id ?? doc.id, cloud };
     const bindingChanged = lastLocalBinding.current !== cloud;
     lastLocalBinding.current = cloud;
     if (bindingChanged) return writeLocal();
     const timer = setTimeout(writeLocal, 700);
     return () => clearTimeout(timer);
-  }, [project, cloud, writeLocal]);
+  }, [doc, cloud, writeLocal]);
   useEffect(() => {
     window.addEventListener("pagehide", writeLocal);
     return () => {
@@ -982,6 +1011,21 @@ export function MapCreatorEditor({
       if (canvas)
         canvas.style.mixBlendMode =
           l.blend && l.blend !== "normal" ? l.blend : "";
+    }
+    // With very many layers, coarser canvases instead of running out of memory.
+    const nodes = konvaLayersRef.current,
+      ratio = layerPixelRatio(
+        window.devicePixelRatio || 1,
+        viewRef.current.w,
+        viewRef.current.h,
+        nodes.size,
+      );
+    for (const [id, node] of nodes) {
+      const canvas = node.getCanvas(),
+        want = id === activeLayerId ? window.devicePixelRatio || 1 : ratio;
+      if (Math.abs(canvas.getPixelRatio() - want) < 0.01) continue;
+      canvas.setPixelRatio(want);
+      node.batchDraw();
     }
   });
 
@@ -1104,7 +1148,7 @@ export function MapCreatorEditor({
 
   // ---- Cloud saving (see ./cloud/useCloudSync) ----
   const sync = useCloudSync({
-    project,
+    project: doc,
     binding: cloud,
     setBinding: setCloud,
     user,
@@ -1838,59 +1882,58 @@ export function MapCreatorEditor({
   ) {
     setProject((p) => mapLayer(p, id, (l) => ({ ...l, ...patch })));
   }
-  /** Adds a layer. Brush layers (Inkarnate-style): a Water layer goes to the
-   * bottom of the stack, Land and custom layers on top. */
+  /** Makes a layer the one tools draw on (and no folder the picked row). */
+  function pickLayer(id: string) {
+    setActiveLayerId(id);
+    setActiveFolderId(null);
+  }
+  /** Adds a layer: into the picked folder, or just above the active layer
+   * when that is in one. Otherwise as brush layers go (Inkarnate-style): a
+   * Water layer to the bottom of the stack, Land and custom layers on top. */
   function addLayer(role: LayerRole = "custom") {
-    if (project.layers.length >= MAX_LAYERS) return;
+    if (doc.layers.length >= MAX_LAYERS) return;
     const name =
       role === "water"
         ? t("mmLayerWater")
         : role === "land"
           ? t("mmLayerLand")
-          : `${t("mmLayerDefaultName")} ${project.layers.length + 1}`;
-    const layer = createLayer(name, role);
-    setProject((p) =>
-      p.layers.length >= MAX_LAYERS
-        ? p
-        : {
-            ...p,
-            layers:
-              role === "water" ? [layer, ...p.layers] : [...p.layers, layer],
-            updatedAt: Date.now(),
-          },
-    );
-    setActiveLayerId(layer.id);
-  }
-  function removeLayer(id: string) {
-    if (project.layers.length <= 1) return;
-    const removed = project.layers.find((l) => l.id === id);
-    setProject((p) =>
-      p.layers.length <= 1
-        ? p
-        : {
-            ...p,
-            layers: p.layers.filter((l) => l.id !== id),
-            updatedAt: Date.now(),
-          },
-    );
-    if (removed) {
-      const gone = new Set(removed.objects.map((o) => o.id));
-      setSelectedIds((cur) => cur.filter((sid) => !gone.has(sid)));
-    }
-    if (activeLayerId === id) {
-      const remaining = project.layers.filter((l) => l.id !== id);
-      setActiveLayerId(remaining[remaining.length - 1]?.id ?? "");
-    }
-  }
-  function moveLayer(id: string, delta: number) {
+          : `${t("mmLayerDefaultName")} ${doc.layers.length + 1}`;
+    const layer = createLayer(name, role),
+      folder = activeFolder?.id,
+      above = active?.folder ? active.id : null;
     setProject((p) => {
-      const index = p.layers.findIndex((l) => l.id === id),
-        to = index + delta;
-      if (index < 0 || to < 0 || to >= p.layers.length) return p;
-      const layers = [...p.layers];
-      [layers[index], layers[to]] = [layers[to], layers[index]];
-      return { ...p, layers, updatedAt: Date.now() };
+      const next = addLayerTo(p, layer, { folder, above });
+      return role === "water" && !folder && !above && next !== p
+        ? moveToBottom(next, layer.id)
+        : next;
     });
+    pickLayer(layer.id);
+  }
+  /** Adds an empty folder: inside the picked one, or above the active layer. */
+  function addFolder() {
+    if ((doc.folders?.length ?? 0) >= MAX_FOLDERS) return;
+    const folder = createFolder(
+      `${t("mmFolder")} ${(doc.folders?.length ?? 0) + 1}`,
+    );
+    setProject((p) =>
+      addFolderTo(p, folder, { folder: activeFolder?.id, above: active?.id }),
+    );
+    setActiveFolderId(folder.id);
+  }
+  /** Removes a layer, or a folder with all its layers. */
+  function removeLayers(id: string) {
+    const next = removeNode(doc, id);
+    if (next === doc) return;
+    setProject((p) => removeNode(p, id));
+    const left = new Set(next.layers.map((l) => l.id)),
+      gone = new Set(
+        doc.layers
+          .filter((l) => !left.has(l.id))
+          .flatMap((l) => l.objects.map((o) => o.id)),
+      );
+    setSelectedIds((cur) => cur.filter((sid) => !gone.has(sid)));
+    if (!left.has(activeLayerId))
+      setActiveLayerId(next.layers[next.layers.length - 1].id);
   }
   function addObject(o: MMObject) {
     if (
@@ -6078,7 +6121,7 @@ export function MapCreatorEditor({
             <button
               className="mm-back"
               title={t("mmExportMap")}
-              onClick={() => exportProjectToFile(project)}
+              onClick={() => exportProjectToFile(doc)}
             >
               <Glyph name="download" size={16} />
             </button>
@@ -7354,6 +7397,15 @@ export function MapCreatorEditor({
                       </Layer>
                       {project.layers.map((layer) => {
                         const land = landByLayer.get(layer.id);
+                        // Each layer is a canvas the size of the view: none for
+                        // layers that show nothing (hidden land stays, as it is
+                        // slow to draw again).
+                        if (
+                          layer.id !== active?.id &&
+                          (!layer.objects.length ||
+                            (!layer.visible && layer.role !== "land"))
+                        )
+                          return null;
                         return (
                           <Layer
                             key={layer.id}
@@ -8118,7 +8170,7 @@ export function MapCreatorEditor({
               {panelTab === "history" ? (
                 <HistoryPanel
                   past={historyPast}
-                  present={project}
+                  present={doc}
                   future={historyFuture}
                   onJump={jumpToStep}
                 />
@@ -8222,7 +8274,9 @@ export function MapCreatorEditor({
               ) : (
                 <div className="mm-layers-tab">
                   <div className="mm-layers-header">
-                    <span>{project.layers.length}/20</span>
+                    <span>
+                      {doc.layers.length}/{MAX_LAYERS}
+                    </span>
                     <div className="mm-add-layer-wrap" ref={layerMenuRef}>
                       <button
                         className="mm-add-layer"
@@ -8258,114 +8312,65 @@ export function MapCreatorEditor({
                               setShowLayerMenu(false);
                             }}
                           />
+                          <MenuRow
+                            label={t("mmAddFolder")}
+                            icon="folder"
+                            onClick={() => {
+                              addFolder();
+                              setShowLayerMenu(false);
+                            }}
+                          />
                         </div>
                       )}
                     </div>
                   </div>
-                  <div className="mm-layer-list">
-                    <div className="mm-layer-row mm-base-row">
-                      <Glyph name="eye" size={14} />
-                      <span>{t("mmBaseLayer")}</span>
+                  <LayerTree
+                    project={doc}
+                    activeLayerId={active?.id}
+                    activeFolderId={activeFolder?.id ?? null}
+                    onPickLayer={pickLayer}
+                    onPickFolder={setActiveFolderId}
+                    onLayer={updateLayer}
+                    onFolder={(id, patch) =>
+                      setProject((p) => patchFolder(p, id, patch))
+                    }
+                    onMove={(id, target, where) =>
+                      setProject((p) => moveNode(p, id, target, where))
+                    }
+                    onStep={(id, delta) =>
+                      setProject((p) => stepNode(p, id, delta))
+                    }
+                    onRemove={removeLayers}
+                    onDissolve={(id) =>
+                      setProject((p) => dissolveFolder(p, id))
+                    }
+                    t={t}
+                  />
+                  {activeFolder && (
+                    <div className="mm-layer-opacity">
+                      <Slider
+                        label={t("mmFolderOpacity")}
+                        defaultValue={1}
+                        value={activeFolder.opacity}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        onChange={(opacity) =>
+                          setProject(
+                            (p) => patchFolder(p, activeFolder.id, { opacity }),
+                            `folder-opacity:${activeFolder.id}`,
+                          )
+                        }
+                        format={(v) => `${Math.round(v * 100)}%`}
+                      />
                     </div>
-                    {[...project.layers].reverse().map((l) => (
-                      <div
-                        key={l.id}
-                        className={`mm-layer-row ${activeLayerId === l.id ? "active" : ""}`}
-                        onClick={() => setActiveLayerId(l.id)}
-                      >
-                        {l.role && l.role !== "custom" && (
-                          <span
-                            className={`mm-layer-role mm-role-${l.role}`}
-                            title={t(
-                              l.role === "water"
-                                ? "mmLayerWater"
-                                : "mmLayerLand",
-                            )}
-                          >
-                            <Glyph name={l.role} size={12} />
-                          </span>
-                        )}
-                        <button
-                          className="mm-layer-icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateLayer(l.id, { visible: !l.visible });
-                          }}
-                          title={t("mmVisible")}
-                        >
-                          <Glyph
-                            name={l.visible ? "eye" : "eyeOff"}
-                            size={14}
-                          />
-                        </button>
-                        <button
-                          className="mm-layer-icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateLayer(l.id, { locked: !l.locked });
-                          }}
-                          title={t("mmLocked")}
-                        >
-                          <Glyph
-                            name={l.locked ? "lock" : "unlock"}
-                            size={14}
-                          />
-                        </button>
-                        <input
-                          className="mm-layer-name"
-                          key={l.id + l.name}
-                          defaultValue={l.name}
-                          maxLength={60}
-                          onClick={(e) => {
-                            // Editing a layer's name also makes it the active layer.
-                            e.stopPropagation();
-                            setActiveLayerId(l.id);
-                          }}
-                          onBlur={(e) => {
-                            if (e.target.value !== l.name)
-                              updateLayer(l.id, { name: e.target.value });
-                          }}
-                        />
-                        <small>{l.objects.length}</small>
-                        <button
-                          className="mm-layer-icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveLayer(l.id, 1);
-                          }}
-                          title={t("mmMoveUp")}
-                        >
-                          <Glyph name="up" size={13} />
-                        </button>
-                        <button
-                          className="mm-layer-icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveLayer(l.id, -1);
-                          }}
-                          title={t("mmMoveDown")}
-                        >
-                          <Glyph name="down" size={13} />
-                        </button>
-                        <button
-                          className="mm-layer-icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeLayer(l.id);
-                          }}
-                          title={t("mmRemoveLayer")}
-                        >
-                          <Glyph name="trash" size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  {active && (
+                  )}
+                  {active && !activeFolder && (
                     <div className="mm-layer-opacity">
                       <Slider
                         label={t("mmLayerOpacity")}
                         defaultValue={1}
-                        value={active.opacity}
+                        value={ownOpacity}
                         min={0}
                         max={1}
                         step={0.05}
@@ -8374,7 +8379,7 @@ export function MapCreatorEditor({
                       />
                     </div>
                   )}
-                  {active && (
+                  {active && !activeFolder && (
                     <LayerStampSettings
                       layer={active}
                       onChange={(patch) => updateLayer(active.id, patch)}

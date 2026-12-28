@@ -26,7 +26,18 @@ abstract class MapDocumentRequest extends FormRequest
     {
         return [
             'document' => [$required ? 'required' : 'sometimes', 'array'],
-            'document.layers' => ['present', 'array', 'max:40'],
+            'document.layers' => ['present', 'array', 'max:100'],
+            // Layer folders (the editor's layers/folders.ts puts right ones that
+            // are missing or go round).
+            'document.folders' => ['sometimes', 'array', 'list', 'max:100'],
+            'document.folders.*' => ['array:id,name,parent,visible,locked,opacity,above'],
+            'document.folders.*.id' => ['required', 'string', 'max:64', 'distinct:strict'],
+            'document.folders.*.name' => ['present', 'nullable', 'string', 'max:60'],
+            'document.folders.*.parent' => ['sometimes', 'string', 'max:64'],
+            'document.folders.*.above' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'document.folders.*.visible' => ['required', 'boolean:strict'],
+            'document.folders.*.locked' => ['required', 'boolean:strict'],
+            'document.folders.*.opacity' => ['required', 'numeric', 'between:0,1'],
             // How the map is printed as a globe (the editor's globe/guides.ts):
             // the print studio's own limits, since it is handed over as is.
             'document.globe' => ['sometimes', 'array:gores,offset,fit'],
