@@ -17,6 +17,13 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 22v-3" />
     </>
   ),
+  tree: (
+    <path d="M8 21v-4M8 5l-3.6 5h1.8L3 14.5 2 17h12l-4.2-7h1.8ZM17 21v-3M14 7l2.5-4L21 9.5h-1.7L22.5 18H16.5" />
+  ),
+  mountains: <path d="m2.5 19 6.5-12 4 7 2.5-4 6 9ZM7 10.7l2 1.6 2-1.4" />,
+  town: (
+    <path d="M3 20V11l4-3.5L11 11v9M11 20V6l3-3 3 3v14M17 11h4v9H3M14 9v2M7 14v2" />
+  ),
   scatter: (
     <>
       <path d="M3 18c4-5 8-8 18-10" strokeDasharray="1 3" />

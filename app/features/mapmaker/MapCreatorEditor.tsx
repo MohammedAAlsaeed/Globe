@@ -309,6 +309,20 @@ import {
 import { MapTextNode } from "./text/TextShape";
 import { TextPanel } from "./text/TextPanel";
 import {
+  buildCity,
+  growForest,
+  raiseMountains,
+  type Ground,
+  type Made,
+} from "./smart/generate";
+import { obstacles, waterAt } from "./smart/ground";
+import {
+  loadSmart,
+  saveSmart,
+  SMART_RANGES,
+  type SmartKind,
+} from "./smart/state";
+import {
   arrangeNames,
   autoRank,
   DEFAULT_NAMES,
@@ -678,6 +692,15 @@ export function MapCreatorEditor({
       loadStampState,
       saveStampState,
     ),
+    /** The Stamp tool's smart brushes, and the last stroke made with one. */
+    [smart, setSmart] = useStoredState(loadSmart, saveSmart),
+    [lastSmart, setLastSmart] = useState<{
+      layer: string;
+      kind: SmartKind;
+      stroke: Point[];
+      ids: Set<string>;
+    } | null>(null),
+    smartTrailRef = useRef<Konva.Line>(null),
     /** Multiple placement in progress: the stamps dropped so far. */
     /** The active layer's objects with the stamps being scattered. */
     [scatterDraft, setScatterDraft] = useState<MMObject[] | null>(null),
@@ -1670,6 +1693,7 @@ export function MapCreatorEditor({
       }
       if (
         tool === "stamp" &&
+        !smart.kind &&
         (is("stamp.nextVariant") || is("stamp.prevVariant"))
       ) {
         const n = stampSet(stampTool.set)?.assets.length ?? 1;
@@ -2889,7 +2913,8 @@ export function MapCreatorEditor({
       if (lineTool.draw === "free") startLineFree(pos, e.evt.pointerId);
       else penDown(pos, e.evt);
     } else if (tool === "stamp") {
-      startStamping(pos, e.evt.pointerId);
+      if (smart.kind) startSmart(smart.kind, pos, e.evt.pointerId);
+      else startStamping(pos, e.evt.pointerId);
     } else if (tool === "shape") {
       if (shapeTool.draw === "pen") penDown(pos, e.evt);
       else if (shapeTool.draw === "free") startShapeFree(pos, e.evt.pointerId);
@@ -2910,6 +2935,8 @@ export function MapCreatorEditor({
       case "select":
       case "brush":
         return true;
+      case "stamp":
+        return smart.kind !== null;
       case "land":
         return active?.role === "land";
       case "line":
@@ -3434,7 +3461,34 @@ export function MapCreatorEditor({
     const ids = nudgeTargets();
     if (ids)
       adjustStamps(ids, (o) => ({ size: clamp(o.size * k, 0.002, 0.8) }));
-    else
+    else if (smart.kind) {
+      // The brush's own width; a town has none, so its buildings' size.
+      const by = (v: number, [lo, hi]: readonly [number, number]) =>
+        clamp(v * k, lo, hi);
+      setSmart((st) => ({
+        ...st,
+        ...(st.kind === "forest"
+          ? {
+              forest: {
+                ...st.forest,
+                area: by(st.forest.area, SMART_RANGES.area),
+              },
+            }
+          : st.kind === "mountains"
+            ? {
+                mountains: {
+                  ...st.mountains,
+                  breadth: by(st.mountains.breadth, SMART_RANGES.breadth),
+                },
+              }
+            : {
+                city: {
+                  ...st.city,
+                  size: by(st.city.size, SMART_RANGES.size),
+                },
+              }),
+      }));
+    } else
       setStampTool((st) => ({
         ...st,
         look: { ...st.look, size: clamp(st.look.size * k, 0.002, 0.8) },
@@ -3446,7 +3500,7 @@ export function MapCreatorEditor({
       adjustStamps(ids, (o) => ({
         rotation: normalizeAngle(o.rotation + deg),
       }));
-    else
+    else if (!smart.kind)
       setStampTool((st) => ({
         ...st,
         look: { ...st.look, rotation: normalizeAngle(st.look.rotation + deg) },
@@ -3458,11 +3512,127 @@ export function MapCreatorEditor({
    * shown as a preview under the pointer. */
   const nextStamp = useMemo(
     () =>
-      tool === "stamp"
+      tool === "stamp" && !smart.kind
         ? makeStamp(stampTool, { x: 0, y: 0 }, mulberry32(stampDraw * 7907))
         : null,
-    [tool, stampTool, stampDraw],
+    [tool, smart.kind, stampTool, stampDraw],
   );
+  // ---- Smart brushes (./smart): forest, mountains, town ----
+  /** Everything the stroke makes, in map-width units (see ./smart/generate). */
+  function makeSmart(
+    kind: SmartKind,
+    stroke: Point[],
+    room: number,
+    except?: ReadonlySet<string>,
+  ): Made {
+    const aspect = project.height / project.width;
+    const ground: Ground = {
+      aspect,
+      ...(smart.avoid
+        ? {
+            wet: waterAt(project, aspect),
+            taken: obstacles(project, aspect, {
+              terrain: kind === "city",
+              except,
+            }),
+          }
+        : { wet: () => false, taken: () => false }),
+    };
+    const seed = newSeed();
+    return kind === "forest"
+      ? growForest(stroke, smart.forest, ground, seed, room)
+      : kind === "mountains"
+        ? raiseMountains(stroke, smart.mountains, ground, seed, room)
+        : buildCity(stroke, smart.city, ground, seed, room);
+  }
+  /** Fills a stroke, in place of what it made before (`old`), as one step. */
+  function fillSmart(
+    layer: MMLayer,
+    kind: SmartKind,
+    stroke: Point[],
+    old?: ReadonlySet<string>,
+  ) {
+    const kept = old
+        ? layer.objects.filter((o) => !old.has(o.id))
+        : layer.objects,
+      // A town's streets and walls take a few places as well.
+      room = MAX_OBJECTS_PER_LAYER - kept.length - (kind === "city" ? 12 : 0);
+    const { lines, stamps } = makeSmart(kind, stroke, room, old);
+    if (!stamps.length) {
+      setNoticeOk(false);
+      setNotice(t(room <= 0 ? "sbNothingRoom" : "sbNothing"));
+      return;
+    }
+    // Streets and walls lie under every stamp, over what is painted.
+    let under = kept.length;
+    while (
+      under > 0 &&
+      kept[under - 1].kind !== "paint" &&
+      kept[under - 1].kind !== "land" &&
+      kept[under - 1].kind !== "shape"
+    )
+      under--;
+    const base = lines.length
+        ? [...kept.slice(0, under), ...lines, ...kept.slice(under)]
+        : kept,
+      // From the back to the front, so each finds its depth at once.
+      objects = withStamps(
+        base,
+        [...stamps].sort((a, b) => a.y - b.y),
+      );
+    setProject((p) => mapLayer(p, layer.id, (l) => ({ ...l, objects })));
+    setSelectedIds([]);
+    setNotice(null);
+    setLastSmart({
+      layer: layer.id,
+      kind,
+      stroke,
+      ids: new Set([...lines, ...stamps].map((o) => o.id)),
+    });
+  }
+  function startSmart(kind: SmartKind, start: StagePoint, pointerId: number) {
+    const layer = active!,
+      points = [start],
+      trail = smartTrailRef.current;
+    const show = () => {
+      trail?.setAttrs({
+        points: points.flatMap((p) => [p.x, p.y]),
+        visible: true,
+      });
+      trail?.getLayer()?.batchDraw();
+    };
+    show();
+    trackPointer(
+      pointerId,
+      (pos) => {
+        const last = points[points.length - 1];
+        if (Math.hypot(pos.x - last.x, pos.y - last.y) < 2) return;
+        points.push(pos);
+        show();
+      },
+      (commit) => {
+        trail?.visible(false);
+        trail?.getLayer()?.batchDraw();
+        const { w } = viewRef.current;
+        if (commit)
+          fillSmart(
+            layer,
+            kind,
+            points.map((p) => ({ x: p.x / w, y: p.y / w })),
+          );
+      },
+    );
+  }
+  /** The layer the last smart stroke is still on (undone or deleted: none). */
+  const smartLayer =
+    lastSmart && lastSmart.kind === smart.kind
+      ? project.layers.find(
+          (l) =>
+            l.id === lastSmart.layer &&
+            !l.locked &&
+            l.objects.some((o) => lastSmart.ids.has(o.id)),
+        )
+      : undefined;
   /** Single: a click places one stamp. Multiple: a drag scatters stamps along
    * the stroke (previewed live, added as one undo step on release). Auto: a
    * click places one, a drag scatters. */
@@ -4058,6 +4228,7 @@ export function MapCreatorEditor({
     if (!c) return;
     const show =
       (((tool === "brush" || tool === "land") && drawMode === "free") ||
+        (tool === "stamp" && !!smart.kind && smart.kind !== "city") ||
         (tool === "line" && lineTool.draw !== "edit")) &&
       !!pos &&
       !spaceHeld;
@@ -4142,6 +4313,12 @@ export function MapCreatorEditor({
   /** The active tool's size as a fraction of the map width, or null when the
    * tool has no on-map size ring/ghost to preview right now. */
   function activeToolSize(): number | null {
+    if (tool === "stamp" && smart.kind)
+      return smart.kind === "forest"
+        ? smart.forest.area
+        : smart.kind === "mountains"
+          ? smart.mountains.breadth
+          : null;
     if (tool === "stamp") return nextStamp ? stampTool.look.size : null;
     if (tool === "land") return drawMode === "free" ? landTool.size : null;
     if (tool === "brush")
@@ -4168,7 +4345,9 @@ export function MapCreatorEditor({
       if (sizeNorm == null) return;
       const at = clampToMap(visibleMapCentre(), { w: W, h: H });
       const node: Konva.Node | null =
-        tool === "stamp" ? stampGhostRef.current : brushCursorRef.current;
+        tool === "stamp" && !smart.kind
+          ? stampGhostRef.current
+          : brushCursorRef.current;
       if (node) {
         node.setAttrs({ x: at.x, y: at.y, visible: true });
         node.getLayer()?.batchDraw();
@@ -4212,6 +4391,7 @@ export function MapCreatorEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     tool,
+    smart,
     stampTool.look.size,
     landTool.size,
     brushState.brush.size,
@@ -6714,6 +6894,19 @@ export function MapCreatorEditor({
                 catalog={stampCatalog}
                 onCatalog={setStampCatalog}
                 onReplace={replaceSelectedStamps}
+                smart={{
+                  state: smart,
+                  onChange: setSmart,
+                  onAgain: smartLayer
+                    ? () =>
+                        fillSmart(
+                          smartLayer,
+                          lastSmart!.kind,
+                          lastSmart!.stroke,
+                          lastSmart!.ids,
+                        )
+                    : null,
+                }}
                 t={t}
                 mapWidthPx={project.width}
                 recentColors={recentColors}
@@ -7112,7 +7305,7 @@ export function MapCreatorEditor({
                     )}
                   </>
                 )}
-                {tool === "stamp" && (
+                {tool === "stamp" && !smart.kind && (
                   <>
                     <Slider
                       label={t("stSize")}
@@ -7751,6 +7944,30 @@ export function MapCreatorEditor({
                   when rendering the map for print. */}
                       <Layer ref={overlayLayerRef} listening={false}>
                         {/* First: what covers the preview is cut out of this canvas. */}
+                        {tool === "stamp" && smart.kind && (
+                          <Line
+                            ref={smartTrailRef}
+                            points={[]}
+                            visible={false}
+                            lineCap="round"
+                            lineJoin="round"
+                            {...(smart.kind === "city"
+                              ? {
+                                  closed: true,
+                                  fill: "rgba(224,164,88,0.22)",
+                                  stroke: "#e0a458",
+                                  strokeWidth: 2,
+                                  dash: [6, 5],
+                                }
+                              : {
+                                  stroke:
+                                    smart.kind === "forest"
+                                      ? "rgba(74,124,68,0.4)"
+                                      : "rgba(120,96,72,0.4)",
+                                  strokeWidth: (activeToolSize() ?? 0) * W,
+                                })}
+                          />
+                        )}
                         {tool === "stamp" && nextStamp && (
                           <>
                             <Group
@@ -7846,6 +8063,7 @@ export function MapCreatorEditor({
                         )}
                         {(tool === "brush" ||
                           tool === "land" ||
+                          (tool === "stamp" && !!smart.kind) ||
                           tool === "line") && (
                           <Circle
                             ref={brushCursorRef}
@@ -7858,7 +8076,9 @@ export function MapCreatorEditor({
                                     ? lineTool.look.stamp.size
                                     : lineTool.look.stroke.width +
                                       2 * lineTool.look.stroke.casing
-                                  : brushState.brush.size) *
+                                  : tool === "stamp"
+                                    ? (activeToolSize() ?? 0)
+                                    : brushState.brush.size) *
                                 W) /
                                 2,
                             )}
@@ -7870,6 +8090,7 @@ export function MapCreatorEditor({
                             visible={false}
                             dash={
                               tool !== "line" &&
+                              tool !== "stamp" &&
                               (tool === "land"
                                 ? landTool.erase
                                 : brushState.erase)
@@ -8266,7 +8487,11 @@ export function MapCreatorEditor({
                                 (m) => m.key === lineTool.draw,
                               )!.hintKey,
                             )
-                          : t(HINT_KEY[tool])}
+                          : t(
+                              tool === "stamp" && smart.kind
+                                ? `sbHint_${smart.kind}`
+                                : HINT_KEY[tool],
+                            )}
                   </span>
                   <span className="mm-shortcut-legend">
                     1–7 {t("mmToolSelect")}/{t("mmToolBrush")}/… ·{" "}

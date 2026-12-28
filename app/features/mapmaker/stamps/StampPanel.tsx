@@ -12,7 +12,12 @@
  * selected, those stamps (`editing`) — which can also be replaced by
  * another stamp from the catalog, keeping where and how big they are.
  */
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Glyph } from "../glyphs";
 import {
   ColorControl,
@@ -63,6 +68,13 @@ import {
   type StampLookEntry,
 } from "./stampLooks";
 import { styleLabel } from "../brush/textureLibrary";
+import {
+  SmartKinds,
+  SmartPanel,
+  type MixTarget,
+  type SmartControl,
+} from "../smart/SmartPanel";
+import { addToMix } from "../smart/state";
 
 type T = (k: string, opts?: Record<string, unknown>) => string;
 
@@ -209,6 +221,7 @@ export function StampPanel({
   catalog,
   onCatalog,
   onReplace,
+  smart,
 }: {
   state: StampToolState;
   onChange: (next: StampToolState) => void;
@@ -239,6 +252,8 @@ export function StampPanel({
   onCatalog: (mode: "pick" | "replace" | null) => void;
   /** The selected stamps become this stamp (see the editor). */
   onReplace: (choice: StampChoice) => void;
+  /** The smart brushes (forest, mountains, town). */
+  smart: SmartControl;
 }) {
   useContentControls();
   // Server packs can arrive while the panel is open.
@@ -264,6 +279,9 @@ export function StampPanel({
   const setShadow = (p: Partial<ShadowSettings>) =>
     setLook({ customShadow: { ...look.customShadow, ...p } });
   const px = (v: number) => `${Math.max(1, Math.round(v * mapWidthPx))} px`;
+  /** What the open catalog is choosing for a smart brush. */
+  const [mixTarget, setMixTarget] = useState<MixTarget>("main");
+  const brushing = !editing && smart.state.kind !== null;
   const placement = PLACEMENTS.find((p) => p.key === s.placement)!;
 
   /** How a set would be placed now: as it is (or was last) used, else its own look. */
@@ -296,6 +314,35 @@ export function StampPanel({
     if (catalog === "replace") return onReplace(choice);
     const target = stampSet(choice.set);
     if (!target) return;
+    const { state: b, onChange: change } = smart;
+    if (brushing) {
+      if (b.kind === "forest")
+        change({
+          ...b,
+          forest: { ...b.forest, trees: addToMix(b.forest.trees, target.id) },
+        });
+      else if (b.kind === "mountains") {
+        const list = mixTarget === "hills" ? "hills" : "peaks";
+        change({
+          ...b,
+          mountains: {
+            ...b.mountains,
+            [list]: addToMix(b.mountains[list], target.id),
+          },
+        });
+      } else
+        change({
+          ...b,
+          city:
+            mixTarget === "landmark"
+              ? { ...b.city, landmark: target.id }
+              : {
+                  ...b.city,
+                  buildings: addToMix(b.city.buildings, target.id),
+                },
+        });
+      return;
+    }
     const next = selectSet(s, target, choice.variant ?? s.variant);
     onChange({
       ...next,
@@ -326,7 +373,21 @@ export function StampPanel({
         </div>
       )}
 
-      {!editing && (
+      {!editing && <SmartKinds control={smart} t={t} />}
+      {brushing && (
+        <SmartPanel
+          control={smart}
+          onBrowse={(target) => {
+            setMixTarget(target);
+            onCatalog("pick");
+          }}
+          label={(x) => setLabel(t, x)}
+          mapWidthPx={mapWidthPx}
+          t={t}
+        />
+      )}
+
+      {!editing && !brushing && (
         <>
           {/* ---- the stamp in use; the catalog opens from its preview ---- */}
           <div className="mm-st-current">
@@ -540,341 +601,353 @@ export function StampPanel({
       )}
 
       {/* ---- look: new stamps, or the selected ones ---- */}
-      <Section title={t("stTransform")} open>
-        <Slider
-          label={t("stSize")}
-          value={look.size}
-          defaultValue={factory.size}
-          min={Math.max(0.002, factory.size * 0.1)}
-          max={Math.min(0.8, factory.size * 5)}
-          step={factory.size * 0.01}
-          onChange={(v) => setLook({ size: v })}
-          format={(v) => `${Math.round((v / factory.size) * 100)}% · ${px(v)}`}
-        />
-        <Slider
-          label={t("stRotation")}
-          value={Math.round(look.rotation)}
-          defaultValue={0}
-          min={-180}
-          max={180}
-          step={1}
-          onChange={(v) => setLook({ rotation: v })}
-          format={(v) => `${v}°`}
-        />
-        <Slider
-          label={t("stStretch")}
-          value={look.stretch}
-          defaultValue={1}
-          min={0.5}
-          max={2}
-          step={0.01}
-          onChange={(v) => setLook({ stretch: v })}
-          format={pct}
-        />
-        <div className="mm-st-flips">
-          <button
-            className={`mm-pill ${look.flipX ? "selected" : ""}`}
-            aria-pressed={look.flipX}
-            onClick={() => setLook({ flipX: !look.flipX })}
-          >
-            <Glyph name="flipH" size={14} />
-            {t("stFlipH")}
-          </button>
-          <button
-            className={`mm-pill ${look.flipY ? "selected" : ""}`}
-            aria-pressed={look.flipY}
-            onClick={() => setLook({ flipY: !look.flipY })}
-          >
-            <Glyph name="flipV" size={14} />
-            {t("stFlipV")}
-          </button>
-        </div>
-        <span className="mm-bp-subtitle">{t("stPivot")}</span>
-        <div
-          className="mm-bp-segment"
-          role="radiogroup"
-          aria-label={t("stPivot")}
-        >
-          {(["base", "center"] as const).map((p) => (
-            <button
-              key={p}
-              className={look.pivot === p ? "active" : ""}
-              role="radio"
-              aria-checked={look.pivot === p}
-              onClick={() => setLook({ pivot: p })}
-            >
-              {t(p === "base" ? "stPivotBase" : "stPivotCenter")}
-            </button>
-          ))}
-        </div>
-        <p className="mm-bp-hint">
-          {t(look.pivot === "base" ? "stPivotBaseHint" : "stPivotCenterHint")}
-        </p>
-        <div className="mm-st-resets">
-          <button
-            className="mm-pill"
-            onClick={() =>
-              setLook({
-                size: factory.size,
-                rotation: 0,
-                stretch: 1,
-                flipX: false,
-                flipY: false,
-              })
-            }
-          >
-            <Glyph name="reset" size={12} /> {t("stResetTransform")}
-          </button>
-          <button
-            className="mm-pill"
-            onClick={() => setLook(factory)}
-            title={t("stResetAllHint")}
-          >
-            <Glyph name="reset" size={12} /> {t("stResetAll")}
-          </button>
-        </div>
-      </Section>
-
-      <Section title={t("stAppearance")} open>
-        {vector && (
-          <>
-            <div className="mm-st-color-row">
-              <span>{t("stInk")}</span>
-              <ColorControl
-                color={look.ink}
-                recents={recentColors}
-                onChange={(c) => {
-                  setLook({ ink: c });
-                  onCommitColor(c);
-                }}
-                label={t("stInk")}
-                recentLabel={t("mmRecents")}
-              />
-            </div>
-            <div className="mm-st-color-row">
-              <span>{t("stFill")}</span>
-              {look.fill ? (
-                <ColorControl
-                  color={look.fill}
-                  recents={[]}
-                  onChange={(c) => {
-                    setLook({ fill: c });
-                    onCommitColor(c);
-                  }}
-                  label={t("stFill")}
-                  recentLabel={t("mmRecents")}
-                />
-              ) : (
-                <span className="mm-bp-hint">{t("stNoFill")}</span>
-              )}
-            </div>
-          </>
-        )}
-        <Slider
-          label={t("stOpacity")}
-          value={look.opacity}
-          defaultValue={1}
-          min={0.05}
-          max={1}
-          step={0.01}
-          onChange={(v) => setLook({ opacity: v })}
-          format={pct}
-        />
-        <Slider
-          label={t("mmHue")}
-          value={look.hue}
-          defaultValue={0}
-          min={-180}
-          max={180}
-          step={1}
-          onChange={(v) => setLook({ hue: v })}
-          format={(v) => `${Math.round(v)}°`}
-        />
-        <Slider
-          label={t("mmSaturation")}
-          value={look.saturation}
-          defaultValue={0}
-          min={-1}
-          max={1}
-          step={0.01}
-          onChange={(v) => setLook({ saturation: v })}
-          format={signed}
-        />
-        <Slider
-          label={t("mmBrightness")}
-          value={look.brightness}
-          defaultValue={0}
-          min={-1}
-          max={1}
-          step={0.01}
-          onChange={(v) => setLook({ brightness: v })}
-          format={signed}
-        />
-        <Slider
-          label={t("mmContrast")}
-          value={look.contrast}
-          defaultValue={0}
-          min={-1}
-          max={1}
-          step={0.01}
-          onChange={(v) => setLook({ contrast: v })}
-          format={signed}
-        />
-        {((look.hue || look.saturation || look.brightness || look.contrast) !==
-          0 ||
-          (vector &&
-            (look.ink !== factory.ink || look.fill !== factory.fill))) && (
-          <button
-            className="mm-pill"
-            onClick={() =>
-              setLook({
-                hue: 0,
-                saturation: 0,
-                brightness: 0,
-                contrast: 0,
-                ...(vector ? { ink: factory.ink, fill: factory.fill } : {}),
-              })
-            }
-          >
-            <Glyph name="reset" size={12} /> {t("stResetColors")}
-          </button>
-        )}
-      </Section>
-
-      <Section title={t("stEffects")}>
-        <label className="mm-bp-select-row">
-          <span>{t("mmBlendMode")}</span>
-          <select
-            value={look.blend}
-            disabled={layerBlends || look.clip === "erase"}
-            onChange={(e) => setLook({ blend: e.target.value as BlendMode })}
-          >
-            {BLEND_MODES.map((b) => (
-              <option key={b} value={b}>
-                {t(`mmBlend_${b}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {layerBlends && <p className="mm-bp-hint">{t("stLayerBlends")}</p>}
-        <span className="mm-bp-subtitle">{t("stClip")}</span>
-        <div
-          className="mm-bp-segment mm-st-clip-modes"
-          role="radiogroup"
-          aria-label={t("stClip")}
-        >
-          {CLIPS.map((c) => (
-            <button
-              key={c.key}
-              className={look.clip === c.key ? "active" : ""}
-              role="radio"
-              aria-checked={look.clip === c.key}
-              onClick={() =>
-                setLook(
-                  c.key === "texture" && look.clip !== "texture"
-                    ? { clip: c.key, clipSource: defaultClipSource }
-                    : { clip: c.key },
-                )
+      {!brushing && (
+        <>
+          <Section title={t("stTransform")} open>
+            <Slider
+              label={t("stSize")}
+              value={look.size}
+              defaultValue={factory.size}
+              min={Math.max(0.002, factory.size * 0.1)}
+              max={Math.min(0.8, factory.size * 5)}
+              step={factory.size * 0.01}
+              onChange={(v) => setLook({ size: v })}
+              format={(v) =>
+                `${Math.round((v / factory.size) * 100)}% · ${px(v)}`
               }
-            >
-              {t(c.labelKey)}
-            </button>
-          ))}
-        </div>
-        <p className="mm-bp-hint">
-          {t(`${CLIPS.find((c) => c.key === look.clip)!.labelKey}Hint`)}
-        </p>
-        {look.clip === "texture" && (
-          <SourcePicker
-            source={look.clipSource}
-            onChange={(p) =>
-              setLook({ clipSource: { ...look.clipSource, ...p } })
-            }
-            t={t}
-            recentColors={recentColors}
-            onCommitColor={onCommitColor}
-          />
-        )}
-      </Section>
-
-      <Section title={t("stShadow")}>
-        <div
-          className="mm-bp-segment mm-st-shadow-modes"
-          role="radiogroup"
-          aria-label={t("stShadow")}
-        >
-          {SHADOW_MODES.map((m) => (
-            <button
-              key={m.key}
-              className={look.shadow === m.key ? "active" : ""}
-              role="radio"
-              aria-checked={look.shadow === m.key}
-              onClick={() => setLook({ shadow: m.key })}
-            >
-              {t(m.labelKey)}
-            </button>
-          ))}
-        </div>
-        <p className="mm-bp-hint">
-          {t(
-            `${SHADOW_MODES.find((m) => m.key === look.shadow)!.labelKey}Hint`,
-          )}
-        </p>
-        {look.shadow === "custom" && (
-          <>
-            <div className="mm-st-color-row">
-              <span>{t("stShadowColor")}</span>
-              <ColorControl
-                color={look.customShadow.color}
-                recents={[]}
-                onChange={(c) => setShadow({ color: c })}
-                label={t("stShadowColor")}
-                recentLabel=""
-              />
-            </div>
-            <Slider
-              label={t("stOpacity")}
-              defaultValue={DEFAULT_SHADOW.opacity}
-              value={look.customShadow.opacity}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(v) => setShadow({ opacity: v })}
-              format={pct}
             />
             <Slider
-              label={t("stShadowBlur")}
-              defaultValue={DEFAULT_SHADOW.blur}
-              value={look.customShadow.blur}
-              min={0}
-              max={0.5}
-              step={0.01}
-              onChange={(v) => setShadow({ blur: v })}
-              format={pct}
-            />
-            <Slider
-              label={t("stShadowDistance")}
-              defaultValue={DEFAULT_SHADOW.distance}
-              value={look.customShadow.distance}
-              min={0}
-              max={0.5}
-              step={0.01}
-              onChange={(v) => setShadow({ distance: v })}
-              format={pct}
-            />
-            <Slider
-              label={t("stShadowAngle")}
-              defaultValue={DEFAULT_SHADOW.angle}
-              value={look.customShadow.angle}
-              min={0}
-              max={359}
+              label={t("stRotation")}
+              value={Math.round(look.rotation)}
+              defaultValue={0}
+              min={-180}
+              max={180}
               step={1}
-              onChange={(v) => setShadow({ angle: v })}
+              onChange={(v) => setLook({ rotation: v })}
               format={(v) => `${v}°`}
             />
-          </>
-        )}
-      </Section>
+            <Slider
+              label={t("stStretch")}
+              value={look.stretch}
+              defaultValue={1}
+              min={0.5}
+              max={2}
+              step={0.01}
+              onChange={(v) => setLook({ stretch: v })}
+              format={pct}
+            />
+            <div className="mm-st-flips">
+              <button
+                className={`mm-pill ${look.flipX ? "selected" : ""}`}
+                aria-pressed={look.flipX}
+                onClick={() => setLook({ flipX: !look.flipX })}
+              >
+                <Glyph name="flipH" size={14} />
+                {t("stFlipH")}
+              </button>
+              <button
+                className={`mm-pill ${look.flipY ? "selected" : ""}`}
+                aria-pressed={look.flipY}
+                onClick={() => setLook({ flipY: !look.flipY })}
+              >
+                <Glyph name="flipV" size={14} />
+                {t("stFlipV")}
+              </button>
+            </div>
+            <span className="mm-bp-subtitle">{t("stPivot")}</span>
+            <div
+              className="mm-bp-segment"
+              role="radiogroup"
+              aria-label={t("stPivot")}
+            >
+              {(["base", "center"] as const).map((p) => (
+                <button
+                  key={p}
+                  className={look.pivot === p ? "active" : ""}
+                  role="radio"
+                  aria-checked={look.pivot === p}
+                  onClick={() => setLook({ pivot: p })}
+                >
+                  {t(p === "base" ? "stPivotBase" : "stPivotCenter")}
+                </button>
+              ))}
+            </div>
+            <p className="mm-bp-hint">
+              {t(
+                look.pivot === "base" ? "stPivotBaseHint" : "stPivotCenterHint",
+              )}
+            </p>
+            <div className="mm-st-resets">
+              <button
+                className="mm-pill"
+                onClick={() =>
+                  setLook({
+                    size: factory.size,
+                    rotation: 0,
+                    stretch: 1,
+                    flipX: false,
+                    flipY: false,
+                  })
+                }
+              >
+                <Glyph name="reset" size={12} /> {t("stResetTransform")}
+              </button>
+              <button
+                className="mm-pill"
+                onClick={() => setLook(factory)}
+                title={t("stResetAllHint")}
+              >
+                <Glyph name="reset" size={12} /> {t("stResetAll")}
+              </button>
+            </div>
+          </Section>
+
+          <Section title={t("stAppearance")} open>
+            {vector && (
+              <>
+                <div className="mm-st-color-row">
+                  <span>{t("stInk")}</span>
+                  <ColorControl
+                    color={look.ink}
+                    recents={recentColors}
+                    onChange={(c) => {
+                      setLook({ ink: c });
+                      onCommitColor(c);
+                    }}
+                    label={t("stInk")}
+                    recentLabel={t("mmRecents")}
+                  />
+                </div>
+                <div className="mm-st-color-row">
+                  <span>{t("stFill")}</span>
+                  {look.fill ? (
+                    <ColorControl
+                      color={look.fill}
+                      recents={[]}
+                      onChange={(c) => {
+                        setLook({ fill: c });
+                        onCommitColor(c);
+                      }}
+                      label={t("stFill")}
+                      recentLabel={t("mmRecents")}
+                    />
+                  ) : (
+                    <span className="mm-bp-hint">{t("stNoFill")}</span>
+                  )}
+                </div>
+              </>
+            )}
+            <Slider
+              label={t("stOpacity")}
+              value={look.opacity}
+              defaultValue={1}
+              min={0.05}
+              max={1}
+              step={0.01}
+              onChange={(v) => setLook({ opacity: v })}
+              format={pct}
+            />
+            <Slider
+              label={t("mmHue")}
+              value={look.hue}
+              defaultValue={0}
+              min={-180}
+              max={180}
+              step={1}
+              onChange={(v) => setLook({ hue: v })}
+              format={(v) => `${Math.round(v)}°`}
+            />
+            <Slider
+              label={t("mmSaturation")}
+              value={look.saturation}
+              defaultValue={0}
+              min={-1}
+              max={1}
+              step={0.01}
+              onChange={(v) => setLook({ saturation: v })}
+              format={signed}
+            />
+            <Slider
+              label={t("mmBrightness")}
+              value={look.brightness}
+              defaultValue={0}
+              min={-1}
+              max={1}
+              step={0.01}
+              onChange={(v) => setLook({ brightness: v })}
+              format={signed}
+            />
+            <Slider
+              label={t("mmContrast")}
+              value={look.contrast}
+              defaultValue={0}
+              min={-1}
+              max={1}
+              step={0.01}
+              onChange={(v) => setLook({ contrast: v })}
+              format={signed}
+            />
+            {((look.hue ||
+              look.saturation ||
+              look.brightness ||
+              look.contrast) !== 0 ||
+              (vector &&
+                (look.ink !== factory.ink || look.fill !== factory.fill))) && (
+              <button
+                className="mm-pill"
+                onClick={() =>
+                  setLook({
+                    hue: 0,
+                    saturation: 0,
+                    brightness: 0,
+                    contrast: 0,
+                    ...(vector ? { ink: factory.ink, fill: factory.fill } : {}),
+                  })
+                }
+              >
+                <Glyph name="reset" size={12} /> {t("stResetColors")}
+              </button>
+            )}
+          </Section>
+
+          <Section title={t("stEffects")}>
+            <label className="mm-bp-select-row">
+              <span>{t("mmBlendMode")}</span>
+              <select
+                value={look.blend}
+                disabled={layerBlends || look.clip === "erase"}
+                onChange={(e) =>
+                  setLook({ blend: e.target.value as BlendMode })
+                }
+              >
+                {BLEND_MODES.map((b) => (
+                  <option key={b} value={b}>
+                    {t(`mmBlend_${b}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {layerBlends && <p className="mm-bp-hint">{t("stLayerBlends")}</p>}
+            <span className="mm-bp-subtitle">{t("stClip")}</span>
+            <div
+              className="mm-bp-segment mm-st-clip-modes"
+              role="radiogroup"
+              aria-label={t("stClip")}
+            >
+              {CLIPS.map((c) => (
+                <button
+                  key={c.key}
+                  className={look.clip === c.key ? "active" : ""}
+                  role="radio"
+                  aria-checked={look.clip === c.key}
+                  onClick={() =>
+                    setLook(
+                      c.key === "texture" && look.clip !== "texture"
+                        ? { clip: c.key, clipSource: defaultClipSource }
+                        : { clip: c.key },
+                    )
+                  }
+                >
+                  {t(c.labelKey)}
+                </button>
+              ))}
+            </div>
+            <p className="mm-bp-hint">
+              {t(`${CLIPS.find((c) => c.key === look.clip)!.labelKey}Hint`)}
+            </p>
+            {look.clip === "texture" && (
+              <SourcePicker
+                source={look.clipSource}
+                onChange={(p) =>
+                  setLook({ clipSource: { ...look.clipSource, ...p } })
+                }
+                t={t}
+                recentColors={recentColors}
+                onCommitColor={onCommitColor}
+              />
+            )}
+          </Section>
+
+          <Section title={t("stShadow")}>
+            <div
+              className="mm-bp-segment mm-st-shadow-modes"
+              role="radiogroup"
+              aria-label={t("stShadow")}
+            >
+              {SHADOW_MODES.map((m) => (
+                <button
+                  key={m.key}
+                  className={look.shadow === m.key ? "active" : ""}
+                  role="radio"
+                  aria-checked={look.shadow === m.key}
+                  onClick={() => setLook({ shadow: m.key })}
+                >
+                  {t(m.labelKey)}
+                </button>
+              ))}
+            </div>
+            <p className="mm-bp-hint">
+              {t(
+                `${SHADOW_MODES.find((m) => m.key === look.shadow)!.labelKey}Hint`,
+              )}
+            </p>
+            {look.shadow === "custom" && (
+              <>
+                <div className="mm-st-color-row">
+                  <span>{t("stShadowColor")}</span>
+                  <ColorControl
+                    color={look.customShadow.color}
+                    recents={[]}
+                    onChange={(c) => setShadow({ color: c })}
+                    label={t("stShadowColor")}
+                    recentLabel=""
+                  />
+                </div>
+                <Slider
+                  label={t("stOpacity")}
+                  defaultValue={DEFAULT_SHADOW.opacity}
+                  value={look.customShadow.opacity}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  onChange={(v) => setShadow({ opacity: v })}
+                  format={pct}
+                />
+                <Slider
+                  label={t("stShadowBlur")}
+                  defaultValue={DEFAULT_SHADOW.blur}
+                  value={look.customShadow.blur}
+                  min={0}
+                  max={0.5}
+                  step={0.01}
+                  onChange={(v) => setShadow({ blur: v })}
+                  format={pct}
+                />
+                <Slider
+                  label={t("stShadowDistance")}
+                  defaultValue={DEFAULT_SHADOW.distance}
+                  value={look.customShadow.distance}
+                  min={0}
+                  max={0.5}
+                  step={0.01}
+                  onChange={(v) => setShadow({ distance: v })}
+                  format={pct}
+                />
+                <Slider
+                  label={t("stShadowAngle")}
+                  defaultValue={DEFAULT_SHADOW.angle}
+                  value={look.customShadow.angle}
+                  min={0}
+                  max={359}
+                  step={1}
+                  onChange={(v) => setShadow({ angle: v })}
+                  format={(v) => `${v}°`}
+                />
+              </>
+            )}
+          </Section>
+        </>
+      )}
       {catalog && (
         <StampCatalog
           current={{
@@ -888,7 +961,10 @@ export function StampPanel({
           mode={catalog}
           uploads={uploads}
           onPick={picked}
-          onClose={() => onCatalog(null)}
+          onClose={() => {
+            setMixTarget("main");
+            onCatalog(null);
+          }}
         />
       )}
     </aside>
