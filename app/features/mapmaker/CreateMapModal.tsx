@@ -69,8 +69,7 @@ export function CreateMapModal({
     [resolution, setResolution] = useState<ResolutionTier>("medium"),
     [aspect, setAspect] = useState<AspectPreset>("landscape"),
     [cols, setCols] = useState(40),
-    [rows, setRows] = useState(30),
-    [nameError, setNameError] = useState(false);
+    [rows, setRows] = useState(30);
   const uiLang = i18n.language?.startsWith("ar") ? "ar" : "en";
   useContentControls();
   const earthHidden = isHidden("template", "earth");
@@ -136,10 +135,8 @@ export function CreateMapModal({
     onClose();
   }
   async function create() {
-    if (!name.trim()) {
-      setNameError(true);
-      return;
-    }
+    // The name is optional: it can be given later, in the editor's top bar.
+    const mapName = name.trim() || t("mmUntitledMap");
     let project: MMProject;
     if (chosen) {
       setBusy(true);
@@ -151,7 +148,7 @@ export function CreateMapModal({
         // A copy of the template: a new map of the person's own.
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { cloud, ...copy } = doc;
-        project = { ...copy, id: crypto.randomUUID(), name: name.trim() };
+        project = { ...copy, id: crypto.randomUUID(), name: mapName };
       } catch (e) {
         setError(
           e instanceof ApiError && e.code === "plan_limit_reached"
@@ -167,7 +164,7 @@ export function CreateMapModal({
       try {
         const data = await loadEarth(detail);
         project = buildEarthProject(data, {
-          name,
+          name: mapName,
           resolutionTier: resolution,
           lang: earthLang,
           pov: pov || null,
@@ -187,7 +184,7 @@ export function CreateMapModal({
       }
     } else if (builtin)
       project = buildTemplateProject(builtin, {
-        name,
+        name: mapName,
         resolutionTier: resolution,
         aspect,
         cols: effectiveCols,
@@ -199,7 +196,7 @@ export function CreateMapModal({
       });
     else
       project = createProject({
-        name,
+        name: mapName,
         resolutionTier: resolution,
         aspect,
         cols: effectiveCols,
@@ -257,13 +254,9 @@ export function CreateMapModal({
           maxLength={80}
           placeholder={t("mmMapNamePlaceholder")}
           value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setNameError(false);
-          }}
+          onChange={(e) => setName(e.target.value)}
         />
       </label>
-      {nameError && <p className="mm-field-error">{t("mmNameRequired")}</p>}
       <div className="mm-modal-section">
         <span className="mm-modal-label">{t("mmStartFrom")}</span>
         <div className="mm-option-grid mm-template-grid">

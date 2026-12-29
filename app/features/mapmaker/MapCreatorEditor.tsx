@@ -6466,6 +6466,15 @@ export function MapCreatorEditor({
                   updatedAt: Date.now(),
                 }))
               }
+              onBlur={() => {
+                // Left empty, the map goes back to being unnamed.
+                if (!project.name.trim())
+                  setProject((p) => ({
+                    ...p,
+                    name: t("mmUntitledMap"),
+                    updatedAt: Date.now(),
+                  }));
+              }}
             />
             <button
               className="mm-back"
